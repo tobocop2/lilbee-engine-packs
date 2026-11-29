@@ -187,8 +187,8 @@ engines:
       WHEEL_VERSION: 1.9.4
       # The toolchain of rust-toolchain.toml at the tag; the build stops when the two differ.
       RUSTC_VERSION: 1.92.0
-      CUDA_VERSION: 12.9.1
-      CUDA_PACKAGE_SUFFIX: 12-9
+      CUDA_VERSION: 12.8.1
+      CUDA_PACKAGE_SUFFIX: 12-8
       MACOSX_DEPLOYMENT_TARGET: '14.0'
     cells:
       - cell: tei-linux-x86_64-cpu
@@ -199,7 +199,7 @@ engines:
         platform: manylinux_2_34_x86_64
         timeout: 120
       - cell: tei-linux-x86_64-cuda-sm75
-        build_number: 1
+        build_number: 2
         os: linux
         backend: cuda-sm75
         cc: '75'
@@ -207,7 +207,7 @@ engines:
         platform: manylinux_2_34_x86_64
         timeout: 350
       - cell: tei-linux-x86_64-cuda-sm80
-        build_number: 1
+        build_number: 2
         os: linux
         backend: cuda-sm80
         cc: '80'
@@ -215,7 +215,7 @@ engines:
         platform: manylinux_2_34_x86_64
         timeout: 350
       - cell: tei-linux-x86_64-cuda-sm86
-        build_number: 1
+        build_number: 2
         os: linux
         backend: cuda-sm86
         cc: '86'
@@ -223,7 +223,7 @@ engines:
         platform: manylinux_2_34_x86_64
         timeout: 350
       - cell: tei-linux-x86_64-cuda-sm89
-        build_number: 1
+        build_number: 2
         os: linux
         backend: cuda-sm89
         cc: '89'
@@ -231,7 +231,7 @@ engines:
         platform: manylinux_2_34_x86_64
         timeout: 350
       - cell: tei-linux-x86_64-cuda-sm90
-        build_number: 1
+        build_number: 2
         os: linux
         backend: cuda-sm90
         cc: '90'
@@ -239,7 +239,7 @@ engines:
         platform: manylinux_2_34_x86_64
         timeout: 350
       - cell: tei-linux-x86_64-cuda-sm100
-        build_number: 1
+        build_number: 2
         os: linux
         backend: cuda-sm100
         cc: '100'
@@ -247,7 +247,7 @@ engines:
         platform: manylinux_2_34_x86_64
         timeout: 350
       - cell: tei-linux-x86_64-cuda-sm120
-        build_number: 1
+        build_number: 2
         os: linux
         backend: cuda-sm120
         cc: '120'
