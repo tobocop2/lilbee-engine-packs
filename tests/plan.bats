@@ -55,7 +55,7 @@ WIN_WHEEL="lilbee_engine_llama_cpp-1.2.3-4.cpu-py3-none-win_amd64.whl"
 @test "all selects every engine of the cells file" {
   run bash "${SCRIPT}" all "" "${CELLS}"
   [ "$status" -eq 0 ]
-  [ "$(count llama)" -eq 8 ]
+  [ "$(count llama)" -eq 9 ]
   [ "$(count mistralrs)" -eq 9 ]
   [ "$(count tei)" -eq 9 ]
   [ "$(count ik)" -eq 2 ]
@@ -67,7 +67,7 @@ WIN_WHEEL="lilbee_engine_llama_cpp-1.2.3-4.cpu-py3-none-win_amd64.whl"
   cd "${REPO_ROOT}"
   run bash "${SCRIPT}"
   [ "$status" -eq 0 ]
-  [ "$(count llama)" -eq 8 ]
+  [ "$(count llama)" -eq 9 ]
   [ "$(count tei)" -eq 9 ]
 }
 
@@ -154,6 +154,15 @@ WIN_WHEEL="lilbee_engine_llama_cpp-1.2.3-4.cpu-py3-none-win_amd64.whl"
 @test "a cell of an engine that is not selected fails" {
   run bash "${SCRIPT}" llama tei-linux-x86_64-cpu "${CELLS}"
   [ "$status" -eq 1 ]
+}
+
+@test "the llama engine plans one OpenVINO cell, and it is the cell that the workflow builds from source" {
+  run bash "${SCRIPT}" llama linux-x86_64-openvino "${CELLS}"
+  [ "$status" -eq 0 ]
+  [ "$(count llama)" -eq 1 ]
+  [ "$(jq -c '.llama[0] | [.cell, .backend, .build, .runner, .platform, .build_number]' <<< "$output")" = '["linux-x86_64-openvino","openvino","source","ubuntu-22.04","manylinux_2_34_x86_64",1]' ]
+  [ "$(jq -r '.llama[0].license' <<< "$output")" = "MIT AND Apache-2.0 AND BSD-2-Clause" ]
+  [ "$(jq -r '.llama[0].timeout' <<< "$output")" -eq 90 ]
 }
 
 @test "the cells keep the order of the file" {

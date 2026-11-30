@@ -338,6 +338,38 @@ recipe_writes() {
   [[ "$output" == *"the plan names lilbee_engine_mlx-0.32.1-1.metal-py3-none-macosx_14_0_arm64.whl"* ]]
 }
 
+# llama_recipe: the llama recipe of the stand-in writes the wheel that its pins and cell name.
+llama_recipe() {
+  cp "${LILBEE_REPO}/tools/wheel-build/pack_ik.sh" "${LILBEE_REPO}/tools/wheel-build/pack_llama.sh"
+  git -C "${LILBEE_REPO}" add tools/wheel-build/pack_llama.sh
+  commit "llama recipe"
+  git -C "${LILBEE_REPO}" tag -f pin-9
+}
+
+@test "the OpenVINO cell of cells.yml names the wheel that the llama recipe writes" {
+  llama_recipe
+  cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
+  run bash "${SCRIPT}" llama-linux-x86_64-openvino
+  [ "$status" -eq 0 ]
+  [ -e "${PACKS}/dist/llama-linux-x86_64-openvino/lilbee_engine_llama_cpp-1.12032.1-1.openvino-py3-none-manylinux_2_34_x86_64.whl" ]
+  grep -qx 'BACKEND=openvino' "${PACKS}/dist/llama-linux-x86_64-openvino/env.txt"
+}
+
+@test "a wheel of another build number fails the OpenVINO cell and names both wheels" {
+  llama_recipe
+  cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
+  yq -i '(.engines.llama.cells[] | select(.cell == "linux-x86_64-openvino") | .build_number) = 2' "${PACKS}/cells.yml"
+  printf '%s
+' ': > "${OUT}/lilbee_engine_llama_cpp-1.12032.1-1.openvino-py3-none-manylinux_2_34_x86_64.whl"'     > "${LILBEE_REPO}/tools/wheel-build/pack_llama.sh"
+  git -C "${LILBEE_REPO}" add tools/wheel-build/pack_llama.sh
+  commit "recipe"
+  git -C "${LILBEE_REPO}" tag -f pin-9
+  run bash "${SCRIPT}" llama-linux-x86_64-openvino
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"wrote [lilbee_engine_llama_cpp-1.12032.1-1.openvino-py3-none-manylinux_2_34_x86_64.whl]"* ]]
+  [[ "$output" == *"the plan names lilbee_engine_llama_cpp-1.12032.1-2.openvino-py3-none-manylinux_2_34_x86_64.whl"* ]]
+}
+
 @test "every cell of cells.yml has one id" {
   cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
   local engine cell ids=0
