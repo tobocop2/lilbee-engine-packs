@@ -69,6 +69,14 @@ engines:
         platform: manylinux_2_34_x86_64
         license: MIT
         timeout: 120
+      - cell: linux-x86_64-openvino
+        build_number: 1
+        backend: openvino
+        runner: ubuntu-22.04
+        build: source
+        platform: manylinux_2_34_x86_64
+        license: MIT AND Apache-2.0 AND BSD-2-Clause
+        timeout: 90
       - cell: linux-x86_64-rocm
         build_number: 3
         backend: rocm
