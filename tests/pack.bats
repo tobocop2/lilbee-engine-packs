@@ -57,6 +57,9 @@ SH
   # not from cells.yml.
   printf '%s\n' ': > "${OUT}/lilbee_engine_mlx-0.32.2-${BUILD_NUMBER}.${BACKEND}-py3-none-${PLATFORM}.whl"' \
     > "${LILBEE_REPO}/tools/wheel-build/pack_mlx.sh"
+  # The ovms recipe takes its version from OVMS_VERSION of engines/ovms.env in lilbee (2026.4.1 at the pinned tag).
+  printf '%s\n' ': > "${OUT}/lilbee_engine_ovms-2026.4.1-${BUILD_NUMBER}.${BACKEND}-py3-none-${PLATFORM}.whl"' \
+    > "${LILBEE_REPO}/tools/wheel-build/pack_ovms.sh"
   echo 'dist/' > "${LILBEE_REPO}/.gitignore"
   echo wheel > "${LILBEE_REPO}/packaging/project"
   git -C "${LILBEE_REPO}" init -q -b main
@@ -336,6 +339,21 @@ recipe_writes() {
   STUB_UNAME_S=Darwin STUB_UNAME_M=arm64 run bash "${SCRIPT}" mlx-macos-arm64-metal
   [ "$status" -eq 1 ]
   [[ "$output" == *"the plan names lilbee_engine_mlx-0.32.1-1.metal-py3-none-macosx_14_0_arm64.whl"* ]]
+}
+
+@test "the ovms cell of cells.yml names the wheel that the ovms recipe writes" {
+  cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
+  run bash "${SCRIPT}" ovms-linux-x86_64-openvino
+  [ "$status" -eq 0 ]
+  [ -e "${PACKS}/dist/ovms-linux-x86_64-openvino/lilbee_engine_ovms-2026.4.1-1.openvino-py3-none-manylinux_2_35_x86_64.whl" ]
+}
+
+@test "an ovms WHEEL_VERSION that is not the version of the recipe fails the pack" {
+  cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
+  yq -i '.engines.ovms.pins.WHEEL_VERSION = "2026.4.0"' "${PACKS}/cells.yml"
+  run bash "${SCRIPT}" ovms-linux-x86_64-openvino
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"the plan names lilbee_engine_ovms-2026.4.0-1.openvino-py3-none-manylinux_2_35_x86_64.whl"* ]]
 }
 
 # llama_recipe: the llama recipe of the stand-in writes the wheel that its pins and cell name.
