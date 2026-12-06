@@ -64,7 +64,7 @@ WIN_WHEEL="lilbee_engine_llama_cpp-1.2.3-4.cpu-py3-none-win_amd64.whl"
   [ "$(count tei)" -eq 9 ]
   [ "$(count ik)" -eq 2 ]
   [ "$(count mlx)" -eq 1 ]
-  [ "$(count ovms)" -eq 1 ]
+  [ "$(count ovms)" -eq 2 ]
   [ "$(jq -r 'keys_unsorted | join(" ")' <<< "$output")" = "llama mistralrs tei ik mlx ovms" ]
 }
 
