@@ -348,6 +348,16 @@ recipe_writes() {
   [ -e "${PACKS}/dist/ovms-linux-x86_64-openvino/lilbee_engine_ovms-2026.4.1-1.openvino-py3-none-manylinux_2_35_x86_64.whl" ]
 }
 
+@test "the ovms Windows cell of cells.yml names the wheel that the ovms recipe writes, and builds on Windows only" {
+  cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
+  run bash "${SCRIPT}" ovms-windows-x86_64-openvino
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"cell ovms-windows-x86_64-openvino needs Windows x86_64; this computer is Linux x86_64"* ]]
+  STUB_UNAME_S=MINGW64_NT-10.0-20348 run bash "${SCRIPT}" ovms-windows-x86_64-openvino
+  [ "$status" -eq 0 ]
+  [ -e "${PACKS}/dist/ovms-windows-x86_64-openvino/lilbee_engine_ovms-2026.4.1-1.openvino-py3-none-win_amd64.whl" ]
+}
+
 @test "an ovms WHEEL_VERSION that is not the version of the recipe fails the pack" {
   cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
   yq -i '.engines.ovms.pins.WHEEL_VERSION = "2026.4.0"' "${PACKS}/cells.yml"

@@ -73,13 +73,15 @@ pin() {  # engine key
   [ "$(yq -r '.engines.mlx.cells[0] | [.backend, .platform, .runner] | join(" ")' "${CELLS}")" = "metal macosx_14_0_arm64 macos-15" ]
 }
 
-@test "the ovms pin is in cells.yml only, and the one ovms cell is the Linux OpenVINO cell" {
+@test "the ovms pin is in cells.yml only, and the ovms cells are the Linux and Windows OpenVINO cells" {
   [[ "$(pin ovms WHEEL_VERSION)" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
   run grep -F "$(pin ovms WHEEL_VERSION)" "${WORKFLOW}"
   [ "$status" -eq 1 ]
   [ "$(yq -r '.jobs.ovms.env | keys | @json' "${WORKFLOW}")" = '["GH_TOKEN","LILBEE_DIR","CELL"]' ]
-  [ "$(yq -r '.engines.ovms.cells | length' "${CELLS}")" -eq 1 ]
+  [ "$(yq -r '.engines.ovms.cells | length' "${CELLS}")" -eq 2 ]
   [ "$(yq -r '.engines.ovms.cells[0] | [.cell, .backend, .platform, .runner] | join(" ")' "${CELLS}")" = "linux-x86_64-openvino openvino manylinux_2_35_x86_64 ubuntu-22.04" ]
+  [ "$(yq -r '.engines.ovms.cells[1] | [.cell, .backend, .platform, .runner] | join(" ")' "${CELLS}")" = "windows-x86_64-openvino openvino win_amd64 windows-2022" ]
+  [ "$(yq -r '.engines.ovms.cells[1].license' "${CELLS}")" = "$(yq -r '.engines.ovms.cells[0].license' "${CELLS}") AND LicenseRef-Microsoft-VC-Runtime" ]
 }
 
 @test "the workflow names no image, so every cell builds in the image of cells.yml" {

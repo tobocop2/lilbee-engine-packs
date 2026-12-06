@@ -300,7 +300,8 @@ engines:
         timeout: 45
   # The other pins of the ovms pack are in engines/ovms.env of the lilbee tree. WHEEL_VERSION is its OVMS_VERSION and
   # platform its OVMS_PLATFORM; scripts/pack.sh stops when the recipe writes a wheel of another name.
-  # The Windows archive ships ffmpeg under the LGPL, so no Windows cell exists until the owner rules on it.
+  # The Windows archive holds no ffmpeg library; the repack of the lilbee tree stops at one. The Windows cell needs
+  # the full Visual Studio of windows-2022 for its runtime files.
   ovms:
     pins:
       WHEEL_VERSION: 2026.4.1
@@ -312,3 +313,10 @@ engines:
         platform: manylinux_2_35_x86_64
         license: Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND ISC AND Zlib AND BSL-1.0 AND Unicode-3.0 AND curl AND libpng-2.0 AND IJG AND OpenSSL AND LicenseRef-Intel-Simplified-Software-License AND LicenseRef-libgit2-linking-exception AND LicenseRef-ittnotify-GPL-2.0-option
         timeout: 45
+      - cell: windows-x86_64-openvino
+        build_number: 1
+        backend: openvino
+        runner: windows-2022
+        platform: win_amd64
+        license: Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND ISC AND Zlib AND BSL-1.0 AND Unicode-3.0 AND curl AND libpng-2.0 AND IJG AND OpenSSL AND LicenseRef-Intel-Simplified-Software-License AND LicenseRef-libgit2-linking-exception AND LicenseRef-ittnotify-GPL-2.0-option AND LicenseRef-Microsoft-VC-Runtime
+        timeout: 60
