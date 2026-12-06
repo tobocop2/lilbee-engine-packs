@@ -377,6 +377,13 @@ jobs:
         with:
           python-version: "3.12"
 
+      # The Windows runner image has no yq.
+      - name: Install the pinned yq
+        if: runner.os == 'Windows'
+        run: |
+          bash scripts/install_yq.sh "${RUNNER_TEMP}/bin"
+          echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"
+
       - name: Build and check the pack
         run: bash scripts/pack.sh "${CELL}"
 
