@@ -516,6 +516,14 @@ Free disk space for the CUDA archive: startsWith(matrix.backend, 'cuda-')" ]
 echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"' ]
 }
 
+@test "the yq step of the ovms job runs on Windows only and installs the pinned yq" {
+  local workflow="${REPO_ROOT}/.github/workflows/build-packs.yml"
+  [ "$(yq -r '.jobs.ovms.steps[] | select(has("if")) | .name + ": " + .if' "${workflow}")" = "Install the pinned yq: runner.os == 'Windows'" ]
+  [ "$(yq -r '.jobs.ovms.steps[] | select(.name == "Install the pinned yq") | .run' "${workflow}")" = 'bash scripts/install_yq.sh "${RUNNER_TEMP}/bin"
+echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"' ]
+  [ "$(yq -r '[.jobs.ovms.steps[] | .uses // .name] | @json' "${workflow}")" = '["actions/checkout@v7","actions/checkout@v7","actions/setup-python@v7","Install the pinned yq","Build and check the pack","actions/upload-artifact@v7"]' ]
+}
+
 @test "the tei job is the checkouts, Python, the steps of a runner and one pack step" {
   local job='.jobs.tei' workflow="${REPO_ROOT}/.github/workflows/build-packs.yml"
   [ "$(yq -r "[${job}.steps[] | .uses // .name] | @json" "${workflow}")" = '["actions/checkout@v7","actions/checkout@v7","actions/setup-python@v7","Free disk space for the CUDA build","Install the CPU emulator","Build and check the pack","actions/upload-artifact@v7"]' ]
