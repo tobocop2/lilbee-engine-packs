@@ -292,7 +292,7 @@ engines:
       WHEEL_VERSION: 0.32.2
     cells:
       - cell: macos-arm64-metal
-        build_number: 1
+        build_number: 2
         backend: metal
         runner: macos-15
         platform: macosx_14_0_arm64
