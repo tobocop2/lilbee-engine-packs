@@ -330,7 +330,7 @@ recipe_writes() {
   cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
   STUB_UNAME_S=Darwin STUB_UNAME_M=arm64 run bash "${SCRIPT}" mlx-macos-arm64-metal
   [ "$status" -eq 0 ]
-  [ -e "${PACKS}/dist/mlx-macos-arm64-metal/lilbee_engine_mlx-0.32.2-1.metal-py3-none-macosx_14_0_arm64.whl" ]
+  [ -e "${PACKS}/dist/mlx-macos-arm64-metal/lilbee_engine_mlx-0.32.2-2.metal-py3-none-macosx_14_0_arm64.whl" ]
 }
 
 @test "an mlx WHEEL_VERSION that is not the version of the recipe fails the pack" {
@@ -338,7 +338,7 @@ recipe_writes() {
   yq -i '.engines.mlx.pins.WHEEL_VERSION = "0.32.1"' "${PACKS}/cells.yml"
   STUB_UNAME_S=Darwin STUB_UNAME_M=arm64 run bash "${SCRIPT}" mlx-macos-arm64-metal
   [ "$status" -eq 1 ]
-  [[ "$output" == *"the plan names lilbee_engine_mlx-0.32.1-1.metal-py3-none-macosx_14_0_arm64.whl"* ]]
+  [[ "$output" == *"the plan names lilbee_engine_mlx-0.32.1-2.metal-py3-none-macosx_14_0_arm64.whl"* ]]
 }
 
 @test "the ovms cell of cells.yml names the wheel that the ovms recipe writes" {
