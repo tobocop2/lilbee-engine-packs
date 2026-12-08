@@ -54,7 +54,7 @@ c.whl engine-packs-1" ]
 
 @test "the output of published.sh is the published file of plan.sh" {
   page 1 engine-packs-20261119-ik \
-    lilbee_engine_ik_llama_cpp-0+git13cffc006b82-4.cpu-py3-none-manylinux_2_34_x86_64.whl
+    lilbee_engine_ik_llama_cpp-0+gitacb18b1da8df-4.cpu-py3-none-manylinux_2_34_x86_64.whl
   bash "${REPO_ROOT}/scripts/published.sh" > "${BATS_TEST_TMPDIR}/published.txt"
   run bash "${REPO_ROOT}/scripts/plan.sh" ik "" "${REPO_ROOT}/cells.yml" "${BATS_TEST_TMPDIR}/published.txt"
   [ "$status" -eq 0 ]
@@ -120,7 +120,7 @@ c.whl engine-packs-1" ]
   [ "$(sed -n 's/^llama=//p' out.txt)" = "[]" ]
   [ "$(sed -n 's/^any=//p' out.txt)" = true ]
   [ "$(cut -d= -f1 out.txt | tr '\n' ' ')" = "llama mistralrs tei ik mlx ovms any " ]
-  yq -r '.engines.ik.cells[] | "lilbee_engine_ik_llama_cpp-0+git13cffc006b82-\(.build_number).\(.backend)-py3-none-manylinux_2_34_x86_64.whl r"' cells.yml > published.txt
+  yq -r '.engines.ik.cells[] | "lilbee_engine_ik_llama_cpp-0+gitacb18b1da8df-\(.build_number).\(.backend)-py3-none-manylinux_2_34_x86_64.whl r"' cells.yml > published.txt
   ENGINE=ik GITHUB_OUTPUT=out2.txt run bash -c "${script}"
   [ "$status" -eq 0 ]
   [ "$(sed -n 's/^any=//p' out2.txt)" = false ]
