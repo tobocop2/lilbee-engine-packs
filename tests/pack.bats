@@ -57,6 +57,9 @@ SH
   # not from cells.yml.
   printf '%s\n' ': > "${OUT}/lilbee_engine_mlx-0.32.2-${BUILD_NUMBER}.${BACKEND}-py3-none-${PLATFORM}.whl"' \
     > "${LILBEE_REPO}/tools/wheel-build/pack_mlx.sh"
+  # The ovms recipe takes its version from OVMS_VERSION of engines/ovms.env in lilbee (2026.4.1 at the pinned tag).
+  printf '%s\n' ': > "${OUT}/lilbee_engine_ovms-2026.4.1-${BUILD_NUMBER}.${BACKEND}-py3-none-${PLATFORM}.whl"' \
+    > "${LILBEE_REPO}/tools/wheel-build/pack_ovms.sh"
   echo 'dist/' > "${LILBEE_REPO}/.gitignore"
   echo wheel > "${LILBEE_REPO}/packaging/project"
   git -C "${LILBEE_REPO}" init -q -b main
@@ -327,7 +330,7 @@ recipe_writes() {
   cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
   STUB_UNAME_S=Darwin STUB_UNAME_M=arm64 run bash "${SCRIPT}" mlx-macos-arm64-metal
   [ "$status" -eq 0 ]
-  [ -e "${PACKS}/dist/mlx-macos-arm64-metal/lilbee_engine_mlx-0.32.2-1.metal-py3-none-macosx_14_0_arm64.whl" ]
+  [ -e "${PACKS}/dist/mlx-macos-arm64-metal/lilbee_engine_mlx-0.32.2-2.metal-py3-none-macosx_14_0_arm64.whl" ]
 }
 
 @test "an mlx WHEEL_VERSION that is not the version of the recipe fails the pack" {
@@ -335,7 +338,32 @@ recipe_writes() {
   yq -i '.engines.mlx.pins.WHEEL_VERSION = "0.32.1"' "${PACKS}/cells.yml"
   STUB_UNAME_S=Darwin STUB_UNAME_M=arm64 run bash "${SCRIPT}" mlx-macos-arm64-metal
   [ "$status" -eq 1 ]
-  [[ "$output" == *"the plan names lilbee_engine_mlx-0.32.1-1.metal-py3-none-macosx_14_0_arm64.whl"* ]]
+  [[ "$output" == *"the plan names lilbee_engine_mlx-0.32.1-2.metal-py3-none-macosx_14_0_arm64.whl"* ]]
+}
+
+@test "the ovms cell of cells.yml names the wheel that the ovms recipe writes" {
+  cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
+  run bash "${SCRIPT}" ovms-linux-x86_64-openvino
+  [ "$status" -eq 0 ]
+  [ -e "${PACKS}/dist/ovms-linux-x86_64-openvino/lilbee_engine_ovms-2026.4.1-1.openvino-py3-none-manylinux_2_35_x86_64.whl" ]
+}
+
+@test "the ovms Windows cell of cells.yml names the wheel that the ovms recipe writes, and builds on Windows only" {
+  cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
+  run bash "${SCRIPT}" ovms-windows-x86_64-openvino
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"cell ovms-windows-x86_64-openvino needs Windows x86_64; this computer is Linux x86_64"* ]]
+  STUB_UNAME_S=MINGW64_NT-10.0-20348 run bash "${SCRIPT}" ovms-windows-x86_64-openvino
+  [ "$status" -eq 0 ]
+  [ -e "${PACKS}/dist/ovms-windows-x86_64-openvino/lilbee_engine_ovms-2026.4.1-1.openvino-py3-none-win_amd64.whl" ]
+}
+
+@test "an ovms WHEEL_VERSION that is not the version of the recipe fails the pack" {
+  cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
+  yq -i '.engines.ovms.pins.WHEEL_VERSION = "2026.4.0"' "${PACKS}/cells.yml"
+  run bash "${SCRIPT}" ovms-linux-x86_64-openvino
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"the plan names lilbee_engine_ovms-2026.4.0-1.openvino-py3-none-manylinux_2_35_x86_64.whl"* ]]
 }
 
 # llama_recipe: the llama recipe of the stand-in writes the wheel that its pins and cell name.
@@ -486,6 +514,14 @@ llama_recipe() {
 Free disk space for the CUDA archive: startsWith(matrix.backend, 'cuda-')" ]
   [ "$(yq -r '.jobs.mistralrs.steps[] | select(.name == "Install the pinned yq") | .run' "${workflow}")" = 'bash scripts/install_yq.sh "${RUNNER_TEMP}/bin"
 echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"' ]
+}
+
+@test "the yq step of the ovms job runs on Windows only and installs the pinned yq" {
+  local workflow="${REPO_ROOT}/.github/workflows/build-packs.yml"
+  [ "$(yq -r '.jobs.ovms.steps[] | select(has("if")) | .name + ": " + .if' "${workflow}")" = "Install the pinned yq: runner.os == 'Windows'" ]
+  [ "$(yq -r '.jobs.ovms.steps[] | select(.name == "Install the pinned yq") | .run' "${workflow}")" = 'bash scripts/install_yq.sh "${RUNNER_TEMP}/bin"
+echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"' ]
+  [ "$(yq -r '[.jobs.ovms.steps[] | .uses // .name] | @json' "${workflow}")" = '["actions/checkout@v7","actions/checkout@v7","actions/setup-python@v7","Install the pinned yq","Build and check the pack","actions/upload-artifact@v7"]' ]
 }
 
 @test "the tei job is the checkouts, Python, the steps of a runner and one pack step" {
