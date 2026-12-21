@@ -320,10 +320,7 @@ engines:
         platform: win_amd64
         license: Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND ISC AND Zlib AND BSL-1.0 AND Unicode-3.0 AND curl AND libpng-2.0 AND IJG AND OpenSSL AND LicenseRef-Intel-Simplified-Software-License AND LicenseRef-libgit2-linking-exception AND LicenseRef-ittnotify-GPL-2.0-option AND LicenseRef-Microsoft-VC-Runtime
         timeout: 60
-  # The other pins of the lemonade pack are in engines/lemonade.env of the lilbee tree. WHEEL_VERSION is its
-  # LEMONADE_VERSION; the platform of each cell is LEMONADE_PLATFORM or LEMONADE_WINDOWS_PLATFORM, and scripts/pack.sh
-  # stops when the recipe writes a wheel of another name. The pack holds lemond and no FastFlowLM: its terms
-  # restrict commercial use by company revenue. The backend tag npu is the tag of the adapter for both platforms.
+  # The other pins are in engines/lemonade.env of the lilbee tree. The pack holds no FastFlowLM.
   lemonade:
     pins:
       WHEEL_VERSION: 2026.44.1
