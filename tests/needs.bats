@@ -11,17 +11,18 @@ setup() {
   PLANNED="llama mistralrs"
 }
 
-# needs <plan> <cell> <mistralrs> <tei> <ik> [mlx] [ovms]: the toJSON(needs) of the publish job, with these results.
-# The mlx and ovms jobs are skipped when the call gives them no result.
+# needs <plan> <cell> <mistralrs> <tei> <ik> [mlx] [ovms] [lemonade]: the toJSON(needs) of the publish job, with these results.
+# The mlx, ovms and lemonade jobs are skipped when the call gives them no result.
 # The plan outputs give one cell to each engine of PLANNED and none to the others.
 needs() {
   jq -cn --arg planned "${PLANNED}" --args '[$ARGS.positional[]] as $r
     | ($planned | split(" ") | map(select(. != ""))) as $p
-    | {plan: {result: $r[0], outputs: ({llama: "[]", mistralrs: "[]", tei: "[]", ik: "[]", mlx: "[]", ovms: "[]", any: "false"}
+    | {plan: {result: $r[0], outputs: ({llama: "[]", mistralrs: "[]", tei: "[]", ik: "[]", mlx: "[]", ovms: "[]", lemonade: "[]", any: "false"}
         + ([$p[] | {key: ., value: "[{\"cell\":\"x\"}]"}] | from_entries)
         + {any: (if $p == [] then "false" else "true" end)})},
        cell: {result: $r[1]}, mistralrs: {result: $r[2]}, tei: {result: $r[3]}, ik: {result: $r[4]},
-       mlx: {result: ($r[5] // "skipped")}, ovms: {result: ($r[6] // "skipped")}}' "$@"
+       mlx: {result: ($r[5] // "skipped")}, ovms: {result: ($r[6] // "skipped")},
+       lemonade: {result: ($r[7] // "skipped")}}' "$@"
 }
 
 @test "every job that the plan gave cells succeeded and the others are skipped" {
@@ -52,6 +53,19 @@ needs() {
   run bash "${SCRIPT}" "$(needs success skipped skipped skipped skipped skipped failure)"
   [ "${status}" -eq 1 ]
   [[ "${output}" == *"ovms: failure"* ]]
+}
+
+@test "the plan gave cells to lemonade alone, which succeeded, and the other jobs are skipped" {
+  PLANNED="lemonade"
+  run bash "${SCRIPT}" "$(needs success skipped skipped skipped skipped skipped skipped success)"
+  [ "${status}" -eq 0 ]
+}
+
+@test "a failed lemonade job blocks the publish" {
+  PLANNED="lemonade"
+  run bash "${SCRIPT}" "$(needs success skipped skipped skipped skipped skipped skipped failure)"
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"lemonade: failure"* ]]
 }
 
 @test "a failed mlx job blocks the publish" {
@@ -146,7 +160,7 @@ needs() {
 
 @test "the publish job needs every build job" {
   run yq -r '.jobs.publish.needs | join(" ")' "${REPO_ROOT}/.github/workflows/build-packs.yml"
-  [ "${output}" = "plan cell mistralrs tei ik mlx ovms" ]
+  [ "${output}" = "plan cell mistralrs tei ik mlx ovms lemonade" ]
 }
 
 @test "the check reads the plan output of each build job, and the plan job lists one for each engine" {

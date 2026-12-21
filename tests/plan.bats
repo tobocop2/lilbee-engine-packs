@@ -41,6 +41,10 @@ engines:
     pins: {WHEEL_VERSION: 2026.4.1}
     cells:
       - {cell: linux-openvino, build_number: 1, backend: openvino, platform: manylinux_2_35_x86_64, license: Apache-2.0}
+  lemonade:
+    pins: {WHEEL_VERSION: 2026.44.1}
+    cells:
+      - {cell: linux-npu, build_number: 1, backend: npu, platform: manylinux_2_38_x86_64, license: Apache-2.0}
 EOF
 }
 
@@ -65,7 +69,8 @@ WIN_WHEEL="lilbee_engine_llama_cpp-1.2.3-4.cpu-py3-none-win_amd64.whl"
   [ "$(count ik)" -eq 2 ]
   [ "$(count mlx)" -eq 1 ]
   [ "$(count ovms)" -eq 2 ]
-  [ "$(jq -r 'keys_unsorted | join(" ")' <<< "$output")" = "llama mistralrs tei ik mlx ovms" ]
+  [ "$(count lemonade)" -eq 1 ]
+  [ "$(jq -r 'keys_unsorted | join(" ")' <<< "$output")" = "llama mistralrs tei ik mlx ovms lemonade" ]
 }
 
 @test "no argument means all" {

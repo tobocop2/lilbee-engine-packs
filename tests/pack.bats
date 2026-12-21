@@ -60,6 +60,9 @@ SH
   # The ovms recipe takes its version from OVMS_VERSION of engines/ovms.env in lilbee (2026.4.1 at the pinned tag).
   printf '%s\n' ': > "${OUT}/lilbee_engine_ovms-2026.4.1-${BUILD_NUMBER}.${BACKEND}-py3-none-${PLATFORM}.whl"' \
     > "${LILBEE_REPO}/tools/wheel-build/pack_ovms.sh"
+  # The lemonade recipe takes its version from LEMONADE_VERSION of engines/lemonade.env in lilbee (2026.44.1 at the pinned tag).
+  printf '%s\n' ': > "${OUT}/lilbee_engine_lemonade-2026.44.1-${BUILD_NUMBER}.${BACKEND}-py3-none-${PLATFORM}.whl"' \
+    > "${LILBEE_REPO}/tools/wheel-build/pack_lemonade.sh"
   echo 'dist/' > "${LILBEE_REPO}/.gitignore"
   echo wheel > "${LILBEE_REPO}/packaging/project"
   git -C "${LILBEE_REPO}" init -q -b main
@@ -364,6 +367,23 @@ recipe_writes() {
   run bash "${SCRIPT}" ovms-linux-x86_64-openvino
   [ "$status" -eq 1 ]
   [[ "$output" == *"the plan names lilbee_engine_ovms-2026.4.0-1.openvino-py3-none-manylinux_2_35_x86_64.whl"* ]]
+}
+
+@test "the lemonade cell of cells.yml names the wheel that the lemonade recipe writes" {
+  cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
+  run bash "${SCRIPT}" lemonade-linux-x86_64-npu
+  [ "$status" -eq 0 ]
+  [ -e "${PACKS}/dist/lemonade-linux-x86_64-npu/lilbee_engine_lemonade-2026.44.1-1.npu-py3-none-manylinux_2_38_x86_64.whl" ]
+}
+
+@test "the lemonade Windows cell of cells.yml names the wheel that the lemonade recipe writes, and builds on Windows only" {
+  cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
+  run bash "${SCRIPT}" lemonade-windows-x86_64-npu
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"cell lemonade-windows-x86_64-npu needs Windows x86_64; this computer is Linux x86_64"* ]]
+  STUB_UNAME_S=MINGW64_NT-10.0-20348 run bash "${SCRIPT}" lemonade-windows-x86_64-npu
+  [ "$status" -eq 0 ]
+  [ -e "${PACKS}/dist/lemonade-windows-x86_64-npu/lilbee_engine_lemonade-2026.44.1-1.npu-py3-none-win_amd64.whl" ]
 }
 
 # llama_recipe: the llama recipe of the stand-in writes the wheel that its pins and cell name.
