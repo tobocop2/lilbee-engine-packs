@@ -379,23 +379,23 @@ llama_recipe() {
   cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
   run bash "${SCRIPT}" llama-linux-x86_64-openvino
   [ "$status" -eq 0 ]
-  [ -e "${PACKS}/dist/llama-linux-x86_64-openvino/lilbee_engine_llama_cpp-1.13614.1-1.openvino-py3-none-manylinux_2_34_x86_64.whl" ]
+  [ -e "${PACKS}/dist/llama-linux-x86_64-openvino/lilbee_engine_llama_cpp-1.13614.1-2.openvino-py3-none-manylinux_2_34_x86_64.whl" ]
   grep -qx 'BACKEND=openvino' "${PACKS}/dist/llama-linux-x86_64-openvino/env.txt"
 }
 
 @test "a wheel of another build number fails the OpenVINO cell and names both wheels" {
   llama_recipe
   cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
-  yq -i '(.engines.llama.cells[] | select(.cell == "linux-x86_64-openvino") | .build_number) = 2' "${PACKS}/cells.yml"
+  yq -i '(.engines.llama.cells[] | select(.cell == "linux-x86_64-openvino") | .build_number) = 3' "${PACKS}/cells.yml"
   printf '%s
-' ': > "${OUT}/lilbee_engine_llama_cpp-1.13614.1-1.openvino-py3-none-manylinux_2_34_x86_64.whl"'     > "${LILBEE_REPO}/tools/wheel-build/pack_llama.sh"
+' ': > "${OUT}/lilbee_engine_llama_cpp-1.13614.1-2.openvino-py3-none-manylinux_2_34_x86_64.whl"'     > "${LILBEE_REPO}/tools/wheel-build/pack_llama.sh"
   git -C "${LILBEE_REPO}" add tools/wheel-build/pack_llama.sh
   commit "recipe"
   git -C "${LILBEE_REPO}" tag -f pin-9
   run bash "${SCRIPT}" llama-linux-x86_64-openvino
   [ "$status" -eq 1 ]
-  [[ "$output" == *"wrote [lilbee_engine_llama_cpp-1.13614.1-1.openvino-py3-none-manylinux_2_34_x86_64.whl]"* ]]
-  [[ "$output" == *"the plan names lilbee_engine_llama_cpp-1.13614.1-2.openvino-py3-none-manylinux_2_34_x86_64.whl"* ]]
+  [[ "$output" == *"wrote [lilbee_engine_llama_cpp-1.13614.1-2.openvino-py3-none-manylinux_2_34_x86_64.whl]"* ]]
+  [[ "$output" == *"the plan names lilbee_engine_llama_cpp-1.13614.1-3.openvino-py3-none-manylinux_2_34_x86_64.whl"* ]]
 }
 
 @test "every cell of cells.yml has one id" {
@@ -432,7 +432,7 @@ llama_recipe() {
 
 @test "the llama job is the checkouts, the disk steps, the tools and one step that builds and checks the pack" {
   local job='.jobs.cell' workflow="${REPO_ROOT}/.github/workflows/build-packs.yml"
-  [ "$(yq -r "[${job}.steps[] | .uses // .name] | @json" "${workflow}")" = '["actions/checkout@v7","actions/checkout@v7","Free disk space for the Vulkan and ROCm build","Free disk space for the CUDA build","Read the Go version","actions/setup-go@v7","actions/setup-python@v7","Install the pinned yq","Build and check the pack","actions/upload-artifact@v7"]' ]
+  [ "$(yq -r "[${job}.steps[] | .uses // .name] | @json" "${workflow}")" = '["actions/checkout@v7","actions/checkout@v7","Free disk space for the Vulkan and ROCm build","Free disk space for the CUDA build","Read the Go version","actions/setup-go@v7","actions/setup-python@v7","Install the pinned yq","Install the CUDA toolkit","Install the Vulkan SDK","Build and check the pack","actions/upload-artifact@v7"]' ]
   [ "$(yq -r "${job}.steps[] | select(.name == \"Build and check the pack\") | .run" "${workflow}")" = 'bash scripts/pack.sh "${CELL}"' ]
   [ "$(yq -r "${job}.steps[-2].name" "${workflow}")" = 'Build and check the pack' ]
   [ "$(yq -r "[${job}.steps[] | select(.\"working-directory\")] | length" "${workflow}")" -eq 0 ]
@@ -456,13 +456,13 @@ llama_recipe() {
   [ "$(yq -r "${job}.steps[] | select(.uses == \"actions/setup-go@v7\") | .with.go-version" "${workflow}")" = '${{ steps.go.outputs.version }}' ]
 }
 
-@test "a step of the llama job that fails fails the job, and only the disk and yq steps have a condition" {
+@test "a step of the llama job that fails fails the job, and only the disk, yq and Windows toolkit steps have a condition" {
   local workflow="${REPO_ROOT}/.github/workflows/build-packs.yml" flags
   flags="$(yq '.jobs.cell | .. | select(tag == "!!map") | has("continue-on-error")' "${workflow}" | sort -u)"
   [ "${flags}" = false ]
   [ "$(yq -r '.jobs.cell.defaults.run.shell' "${workflow}")" = bash ]
   [ "$(yq '[.jobs.cell.steps[] | select(has("shell"))] | length' "${workflow}")" -eq 0 ]
-  [ "$(yq -r '[.jobs.cell.steps[] | select(has("if")) | .name + ": " + .if] | join("; ")' "${workflow}")" = "Free disk space for the Vulkan and ROCm build: matrix.build == 'source' && matrix.backend != 'cuda'; Free disk space for the CUDA build: matrix.build == 'source' && matrix.backend == 'cuda'; Install the pinned yq: runner.os == 'Windows'" ]
+  [ "$(yq -r '[.jobs.cell.steps[] | select(has("if")) | .name + ": " + .if] | join("; ")' "${workflow}")" = "Free disk space for the Vulkan and ROCm build: runner.os == 'Linux' && matrix.backend != 'cuda'; Free disk space for the CUDA build: runner.os == 'Linux' && matrix.backend == 'cuda'; Install the pinned yq: runner.os == 'Windows'; Install the CUDA toolkit: runner.os == 'Windows' && matrix.backend == 'cuda'; Install the Vulkan SDK: runner.os == 'Windows' && matrix.backend == 'vulkan'" ]
 }
 
 @test "the llama recipe receives its own pins and the values of its cell" {

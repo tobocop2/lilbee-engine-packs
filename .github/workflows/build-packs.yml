@@ -106,7 +106,7 @@ jobs:
           path: lilbee
 
       - name: Free disk space for the Vulkan and ROCm build
-        if: matrix.build == 'source' && matrix.backend != 'cuda'
+        if: runner.os == 'Linux' && matrix.backend != 'cuda'
         run: |
           set -euo pipefail
           # The ROCm packages and the build need more disk than the runner image leaves free.
@@ -115,7 +115,7 @@ jobs:
           df -h / | tail -1
 
       - name: Free disk space for the CUDA build
-        if: matrix.build == 'source' && matrix.backend == 'cuda'
+        if: runner.os == 'Linux' && matrix.backend == 'cuda'
         run: |
           set -euo pipefail
           # The runner disk is small; the build and the toolkit need several GB.
@@ -142,6 +142,23 @@ jobs:
         run: |
           bash scripts/install_yq.sh "${RUNNER_TEMP}/bin"
           echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"
+
+      # A Linux cell installs its toolkit in the build image. A Windows cell builds on the runner.
+      - name: Install the CUDA toolkit
+        if: runner.os == 'Windows' && matrix.backend == 'cuda'
+        uses: Jimver/cuda-toolkit@v0.2.36
+        with:
+          cuda: '12.4.1'
+          method: network
+          sub-packages: '["nvcc","cudart","cublas","cublas_dev","nvml_dev","thrust","visual_studio_integration"]'
+
+      - name: Install the Vulkan SDK
+        if: runner.os == 'Windows' && matrix.backend == 'vulkan'
+        uses: jakoch/install-vulkan-sdk-action@v1
+        with:
+          install_runtime: true
+          cache: true
+          stripdown: true
 
       - name: Build and check the pack
         run: bash scripts/pack.sh "${CELL}"
