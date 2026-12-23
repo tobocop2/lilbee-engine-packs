@@ -45,7 +45,7 @@ created() { grep -c '^release create' "${STUB_GH_LOG}" || true; }
   wheel "${WHEEL_4}"
   run bash "${SCRIPT}" "${DIR}" "" pin-3 abc123
   [ "$status" -eq 0 ]
-  grep -qxF "release create engine-packs-${TODAY} ${DIR}/${WHEEL_4} --repo owner/packs --latest=false --title engine-packs-${TODAY} --notes Engine packs built from lilbee tag pin-3 (commit abc123)." "${STUB_GH_LOG}"
+  grep -qxF "release create engine-packs-${TODAY} ${DIR}/${WHEEL_4} --repo owner/packs --draft --latest=false --title engine-packs-${TODAY} --notes Engine packs built from lilbee tag pin-3 (commit abc123)." "${STUB_GH_LOG}"
 }
 
 @test "PRERELEASE=true makes one create call with --prerelease and --latest=false" {
@@ -109,12 +109,12 @@ created() { grep -c '^release create' "${STUB_GH_LOG}" || true; }
   [[ "${line}" != *other-1-1* ]]
 }
 
-@test "the release is published with the summary line" {
+@test "the draft is named in the summary line" {
   export STUB_GH_ALLOW_WRITE=1
   wheel "${WHEEL_4}"
   run bash "${SCRIPT}" "${DIR}" "" pin-3 abc123
   [ "$status" -eq 0 ]
-  [ "$(cat "${GITHUB_STEP_SUMMARY}")" = "Published engine-packs-${TODAY}" ]
+  [ "$(cat "${GITHUB_STEP_SUMMARY}")" = "Created the draft engine-packs-${TODAY}" ]
 }
 
 @test "a tag that exists is refused before any release list call and any create" {

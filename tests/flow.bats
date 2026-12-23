@@ -128,7 +128,7 @@ c.whl engine-packs-1" ]
 }
 
 @test "the publish job checks each wheel with the lilbee tag after the download and before the release" {
-  [ "$(steps publish)" = "actions/checkout@v7 | Require every build job to have succeeded | actions/download-artifact@v8 | actions/checkout@v7 | astral-sh/setup-uv@v7 | Check each wheel as lilbee engine install does | Create the release and upload the wheels | Update the engine index" ]
+  [ "$(steps publish)" = "actions/checkout@v7 | Require every build job to have succeeded | actions/download-artifact@v8 | actions/checkout@v7 | astral-sh/setup-uv@v7 | Check each wheel as lilbee engine install does | Create the release and upload the wheels | Write the manifest and publish the release" ]
   [ "$(yq -r '.jobs.publish.steps[3].with.repository' "${WORKFLOW}")" = tobocop2/lilbee ]
   [ "$(yq -r '.jobs.publish.steps[3].with.ref' "${WORKFLOW}")" = '${{ needs.plan.outputs.lilbee_ref }}' ]
   [ "$(yq -r '.jobs.publish.steps[3].with.path' "${WORKFLOW}")" = lilbee ]

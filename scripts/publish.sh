@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Create the release of an engine-pack batch and upload its wheels.
+# Create the draft release of an engine-pack batch and upload its wheels. manifest.sh publishes it.
 #
 #   bash scripts/publish.sh [--dry-run] <wheel-dir> <tag-suffix> <lilbee-tag> <lilbee-commit>
 #
@@ -78,7 +78,7 @@ if [ "${PRERELEASE:-false}" = "true" ]; then
   prerelease_flag=(--prerelease)
 fi
 
-gh release create "${tag}" "${wheels[@]}" --repo "${GITHUB_REPOSITORY}" --latest=false \
+gh release create "${tag}" "${wheels[@]}" --repo "${GITHUB_REPOSITORY}" --draft --latest=false \
   ${prerelease_flag[@]+"${prerelease_flag[@]}"} --title "${tag}" --notes "${notes}"
 echo "tag=${tag}" >> "${GITHUB_OUTPUT:-/dev/null}"
-echo "Published ${tag}" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+echo "Created the draft ${tag}" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"

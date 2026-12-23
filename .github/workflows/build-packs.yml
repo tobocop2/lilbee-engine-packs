@@ -4,9 +4,8 @@ name: Build and publish engine packs
 # tree at the lilbee tag in LILBEE_REF, keeps each wheel as a run artifact, and publishes one
 # release of this repository for the batch. The release uses the GITHUB_TOKEN of this repository.
 # Raise the pin by editing LILBEE_REF to a new lilbee tag. The plan job fails when the tag is missing.
-# A tag that exists, or a wheel name that any release ships, stops the run. After the publish job creates the
-# release, it adds engine-manifest.json to it and writes the list in the release engine-index. engine-index.yml
-# repeats that last step.
+# A tag that exists, or a wheel name that any release ships, stops the run. The publish job creates the release
+# as a draft, adds engine-manifest.json and then publishes it.
 # The matrix of each job comes from cells.yml through scripts/plan.sh. Edit a cell or a build number there.
 # The plan drops each cell whose wheel a release ships, so "all" builds only the cells that are not published.
 # lilbee's own install checks gate the run: the plan screens the licence that each cell declares, and the
@@ -428,10 +427,6 @@ jobs:
     if: ${{ inputs.publish && !cancelled() && needs.plan.outputs.any == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    # One writer of the engine list at a time, shared with engine-index.yml.
-    concurrency:
-      group: engine-index
-      cancel-in-progress: false
     permissions:
       contents: write
     env:
@@ -470,8 +465,8 @@ jobs:
           LILBEE_TAG: ${{ needs.plan.outputs.lilbee_tag }}
           LILBEE_COMMIT: ${{ needs.plan.outputs.lilbee_commit }}
 
-      # lilbee builds its pack list from the manifest, and an installed lilbee reads the list in engine-index.
-      - name: Update the engine index
-        run: bash scripts/index.sh lilbee packs "${TAG}"
+      # lilbee builds its pack list from the manifest.
+      - name: Write the manifest and publish the release
+        run: bash scripts/manifest.sh lilbee packs "${TAG}"
         env:
           TAG: ${{ steps.release.outputs.tag }}
