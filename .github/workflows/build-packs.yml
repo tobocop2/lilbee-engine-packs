@@ -456,3 +456,7 @@ jobs:
         env:
           LILBEE_TAG: ${{ needs.plan.outputs.lilbee_tag }}
           LILBEE_COMMIT: ${{ needs.plan.outputs.lilbee_commit }}
+
+      # An installed lilbee reads this list, so it follows each release.
+      - name: Update the engine index
+        run: bash scripts/index.sh lilbee
