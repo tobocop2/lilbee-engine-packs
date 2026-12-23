@@ -164,7 +164,6 @@ jobs:
       # The action unpacks the loader beside the SDK and leaves it off PATH, so llama-server cannot start.
       - name: Put the Vulkan loader on PATH
         if: runner.os == 'Windows' && matrix.backend == 'vulkan'
-        shell: bash
         run: cygpath -w "$(cygpath -u "${VULKAN_SDK}")/runtime/x64" >> "${GITHUB_PATH}"
 
       - name: Build and check the pack
