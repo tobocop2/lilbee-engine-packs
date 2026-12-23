@@ -6,7 +6,9 @@
 # The manifest engine-manifest.json goes to the release <tag>. The list engine_packs.json is the record of
 # <lilbee-dir> with every published manifest applied, and goes to the release engine-index. That release is
 # created with --latest=false, so it is never the latest release of the repository. A release that fails a check
-# stays out of the list, and the script exits with 1 after the upload.
+# stays out of the list, and the script exits with 1 after the upload. If the releases cannot be read, the script
+# leaves the published list as it is and exits with 1. A second run for the same tag replaces the manifest and
+# the list.
 # GITHUB_REPOSITORY (owner/name) names the repository; GH_TOKEN (contents: write) lets gh write.
 
 set -euo pipefail
@@ -29,15 +31,22 @@ tool() {  # script args...
 
 manifest="$(mktemp -d)/engine-manifest.json"
 tool write_pack_manifest.py "${tag}" "${wheels}" > "${manifest}"
-gh release upload "${tag}" "${manifest}" --repo "${GITHUB_REPOSITORY}"
+gh release upload "${tag}" "${manifest}" --repo "${GITHUB_REPOSITORY}" --clobber
 
+# apply_pack_manifests.py exits with 1 both after it writes the list and when it writes nothing. The added empty
+# line stays only in a list that the tool did not write.
+list="${lilbee}/src/lilbee/providers/fleet/engine_packs.json"
+echo >> "${list}"
 status=0
 tool apply_pack_manifests.py || status=$?
-list="${lilbee}/src/lilbee/providers/fleet/engine_packs.json"
+if [ -z "$(tail -n 1 "${list}")" ]; then
+  echo "::error::the pack list was not written; ${index} is unchanged" >&2
+  exit 1
+fi
 if gh release view "${index}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
   gh release upload "${index}" "${list}" --repo "${GITHUB_REPOSITORY}" --clobber
 else
-  gh release create "${index}" "${list}" --repo "${GITHUB_REPOSITORY}" --latest=false \
+  gh release create "${index}" "${list}" --repo "${GITHUB_REPOSITORY}" --latest=false --prerelease \
     --title "${index}" --notes "The engine packs that lilbee reads. The publish job of each pack batch writes this file."
 fi
 echo "Updated ${index} with ${tag}" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
