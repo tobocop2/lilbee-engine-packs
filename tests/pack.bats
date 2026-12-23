@@ -452,7 +452,7 @@ llama_recipe() {
 
 @test "the llama job is the checkouts, the disk steps, the tools and one step that builds and checks the pack" {
   local job='.jobs.cell' workflow="${REPO_ROOT}/.github/workflows/build-packs.yml"
-  [ "$(yq -r "[${job}.steps[] | .uses // .name] | @json" "${workflow}")" = '["actions/checkout@v7","actions/checkout@v7","Free disk space for the Vulkan and ROCm build","Free disk space for the CUDA build","Read the Go version","actions/setup-go@v7","actions/setup-python@v7","Install the pinned yq","Jimver/cuda-toolkit@v0.2.36","jakoch/install-vulkan-sdk-action@v1","Build and check the pack","actions/upload-artifact@v7"]' ]
+  [ "$(yq -r "[${job}.steps[] | .uses // .name] | @json" "${workflow}")" = '["actions/checkout@v7","actions/checkout@v7","Free disk space for the Vulkan and ROCm build","Free disk space for the CUDA build","Read the Go version","actions/setup-go@v7","actions/setup-python@v7","Install the pinned yq","Jimver/cuda-toolkit@v0.2.36","jakoch/install-vulkan-sdk-action@v1","Put the Vulkan loader on PATH","Build and check the pack","actions/upload-artifact@v7"]' ]
   [ "$(yq -r "${job}.steps[] | select(.name == \"Build and check the pack\") | .run" "${workflow}")" = 'bash scripts/pack.sh "${CELL}"' ]
   [ "$(yq -r "${job}.steps[-2].name" "${workflow}")" = 'Build and check the pack' ]
   [ "$(yq -r "[${job}.steps[] | select(.\"working-directory\")] | length" "${workflow}")" -eq 0 ]
@@ -482,7 +482,7 @@ llama_recipe() {
   [ "${flags}" = false ]
   [ "$(yq -r '.jobs.cell.defaults.run.shell' "${workflow}")" = bash ]
   [ "$(yq '[.jobs.cell.steps[] | select(has("shell"))] | length' "${workflow}")" -eq 0 ]
-  [ "$(yq -r '[.jobs.cell.steps[] | select(has("if")) | .name + ": " + .if] | join("; ")' "${workflow}")" = "Free disk space for the Vulkan and ROCm build: runner.os == 'Linux' && matrix.backend != 'cuda'; Free disk space for the CUDA build: runner.os == 'Linux' && matrix.backend == 'cuda'; Install the pinned yq: runner.os == 'Windows'; Install the CUDA toolkit: runner.os == 'Windows' && matrix.backend == 'cuda'; Install the Vulkan SDK: runner.os == 'Windows' && matrix.backend == 'vulkan'" ]
+  [ "$(yq -r '[.jobs.cell.steps[] | select(has("if")) | .name + ": " + .if] | join("; ")' "${workflow}")" = "Free disk space for the Vulkan and ROCm build: runner.os == 'Linux' && matrix.backend != 'cuda'; Free disk space for the CUDA build: runner.os == 'Linux' && matrix.backend == 'cuda'; Install the pinned yq: runner.os == 'Windows'; Install the CUDA toolkit: runner.os == 'Windows' && matrix.backend == 'cuda'; Install the Vulkan SDK: runner.os == 'Windows' && matrix.backend == 'vulkan'; Put the Vulkan loader on PATH: runner.os == 'Windows' && matrix.backend == 'vulkan'" ]
 }
 
 @test "the llama recipe receives its own pins and the values of its cell" {
