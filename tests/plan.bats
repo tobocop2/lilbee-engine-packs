@@ -41,6 +41,10 @@ engines:
     pins: {WHEEL_VERSION: 2026.4.1}
     cells:
       - {cell: linux-openvino, build_number: 1, backend: openvino, platform: manylinux_2_35_x86_64, license: Apache-2.0}
+  lemonade:
+    pins: {WHEEL_VERSION: 2026.44.1}
+    cells:
+      - {cell: linux-npu, build_number: 1, backend: npu, platform: manylinux_2_38_x86_64, license: Apache-2.0}
 EOF
 }
 
@@ -65,7 +69,8 @@ WIN_WHEEL="lilbee_engine_llama_cpp-1.2.3-4.cpu-py3-none-win_amd64.whl"
   [ "$(count ik)" -eq 2 ]
   [ "$(count mlx)" -eq 1 ]
   [ "$(count ovms)" -eq 2 ]
-  [ "$(jq -r 'keys_unsorted | join(" ")' <<< "$output")" = "llama mistralrs tei ik mlx ovms" ]
+  [ "$(count lemonade)" -eq 2 ]
+  [ "$(jq -r 'keys_unsorted | join(" ")' <<< "$output")" = "llama mistralrs tei ik mlx ovms lemonade" ]
 }
 
 @test "no argument means all" {
@@ -102,13 +107,13 @@ WIN_WHEEL="lilbee_engine_llama_cpp-1.2.3-4.cpu-py3-none-win_amd64.whl"
 @test "an unknown engine fails and names the engines of the cells file" {
   run bash "${SCRIPT}" openvino "" "${CELLS}"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"unknown engine 'openvino'. Use all, llama, mistralrs, tei, ik, mlx, ovms."* ]]
+  [[ "$output" == *"unknown engine 'openvino'. Use all, llama, mistralrs, tei, ik, mlx, ovms, lemonade."* ]]
 }
 
 @test "the output for a fixture is exactly the expected JSON" {
   run bash "${SCRIPT}" all "" "${FIXTURE}"
   [ "$status" -eq 0 ]
-  [ "$output" = '{"llama":[{"cell":"win-cpu","build_number":4,"backend":"cpu","platform":"win_amd64","timeout":45},{"cell":"linux-cpu","build_number":3,"backend":"cpu","platform":"manylinux_2_34_x86_64","build":"source"}],"mistralrs":[{"cell":"mistralrs-linux","build_number":2,"backend":"cuda-sm80","platform":"manylinux_2_35_x86_64"}],"tei":[{"cell":"tei-cpu","build_number":1,"backend":"cpu","cc":"75","os":"linux","platform":"manylinux_2_34_x86_64"}],"ik":[{"cell":"linux-cpu","build_number":4,"backend":"cpu"}],"mlx":[{"cell":"macos-metal","build_number":1,"backend":"metal","platform":"macosx_14_0_arm64","license":"MIT"}],"ovms":[{"cell":"linux-openvino","build_number":1,"backend":"openvino","platform":"manylinux_2_35_x86_64","license":"Apache-2.0"}]}' ]
+  [ "$output" = '{"llama":[{"cell":"win-cpu","build_number":4,"backend":"cpu","platform":"win_amd64","timeout":45},{"cell":"linux-cpu","build_number":3,"backend":"cpu","platform":"manylinux_2_34_x86_64","build":"source"}],"mistralrs":[{"cell":"mistralrs-linux","build_number":2,"backend":"cuda-sm80","platform":"manylinux_2_35_x86_64"}],"tei":[{"cell":"tei-cpu","build_number":1,"backend":"cpu","cc":"75","os":"linux","platform":"manylinux_2_34_x86_64"}],"ik":[{"cell":"linux-cpu","build_number":4,"backend":"cpu"}],"mlx":[{"cell":"macos-metal","build_number":1,"backend":"metal","platform":"macosx_14_0_arm64","license":"MIT"}],"ovms":[{"cell":"linux-openvino","build_number":1,"backend":"openvino","platform":"manylinux_2_35_x86_64","license":"Apache-2.0"}],"lemonade":[{"cell":"linux-npu","build_number":1,"backend":"npu","platform":"manylinux_2_38_x86_64","license":"Apache-2.0"}]}' ]
 }
 
 @test "a value that is a string in the file stays a string" {
@@ -222,10 +227,11 @@ WIN_WHEEL="lilbee_engine_llama_cpp-1.2.3-4.cpu-py3-none-win_amd64.whl"
   published "${IK_WHEEL}" r4
   published lilbee_engine_mlx-0.32.2-1.metal-py3-none-macosx_14_0_arm64.whl r5
   published lilbee_engine_ovms-2026.4.1-1.openvino-py3-none-manylinux_2_35_x86_64.whl r6
+  published lilbee_engine_lemonade-2026.44.1-1.npu-py3-none-manylinux_2_38_x86_64.whl r7
   run --separate-stderr bash "${SCRIPT}" all "" "${FIXTURE}" "${PUBLISHED}"
   [ "$status" -eq 0 ]
-  [ "$output" = '{"llama":[],"mistralrs":[],"tei":[],"ik":[],"mlx":[],"ovms":[]}' ]
-  [ "$(grep -c ' is in the release ' <<< "$stderr")" -eq 7 ]
+  [ "$output" = '{"llama":[],"mistralrs":[],"tei":[],"ik":[],"mlx":[],"ovms":[],"lemonade":[]}' ]
+  [ "$(grep -c ' is in the release ' <<< "$stderr")" -eq 8 ]
 }
 
 @test "a run whose every cell is published plans no cell and does not fail" {

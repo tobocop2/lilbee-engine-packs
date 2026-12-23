@@ -84,6 +84,17 @@ pin() {  # engine key
   [ "$(yq -r '.engines.ovms.cells[1].license' "${CELLS}")" = "$(yq -r '.engines.ovms.cells[0].license' "${CELLS}") AND LicenseRef-Microsoft-VC-Runtime" ]
 }
 
+@test "the lemonade pin is in cells.yml only, and the lemonade cells are the Linux and Windows npu cells" {
+  [[ "$(pin lemonade WHEEL_VERSION)" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+  run grep -F "$(pin lemonade WHEEL_VERSION)" "${WORKFLOW}"
+  [ "$status" -eq 1 ]
+  [ "$(yq -r '.jobs.lemonade.env | keys | @json' "${WORKFLOW}")" = '["GH_TOKEN","LILBEE_DIR","CELL"]' ]
+  [ "$(yq -r '.engines.lemonade.cells | length' "${CELLS}")" -eq 2 ]
+  [ "$(yq -r '.engines.lemonade.cells[0] | [.cell, .backend, .platform, .runner] | join(" ")' "${CELLS}")" = "linux-x86_64-npu npu manylinux_2_38_x86_64 ubuntu-24.04" ]
+  [ "$(yq -r '.engines.lemonade.cells[1] | [.cell, .backend, .platform, .runner] | join(" ")' "${CELLS}")" = "windows-x86_64-npu npu win_amd64 windows-2022" ]
+  [ "$(yq -r '.engines.lemonade.cells[1].license' "${CELLS}")" = "$(yq -r '.engines.lemonade.cells[0].license' "${CELLS}")" ]
+}
+
 @test "the workflow names no image, so every cell builds in the image of cells.yml" {
   run grep -F 'quay.io/' "${WORKFLOW}"
   [ "$status" -eq 1 ]

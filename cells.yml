@@ -312,3 +312,22 @@ engines:
         platform: win_amd64
         license: Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND ISC AND Zlib AND BSL-1.0 AND Unicode-3.0 AND curl AND libpng-2.0 AND IJG AND OpenSSL AND LicenseRef-Intel-Simplified-Software-License AND LicenseRef-libgit2-linking-exception AND LicenseRef-ittnotify-GPL-2.0-option AND LicenseRef-Microsoft-VC-Runtime
         timeout: 60
+  # The other pins are in engines/lemonade.env of the lilbee tree. The pack holds no FastFlowLM.
+  lemonade:
+    pins:
+      WHEEL_VERSION: 2026.44.1
+    cells:
+      - cell: linux-x86_64-npu
+        build_number: 1
+        backend: npu
+        runner: ubuntu-24.04
+        platform: manylinux_2_38_x86_64
+        license: Apache-2.0 AND MIT AND BSD-3-Clause AND ISC AND curl
+        timeout: 30
+      - cell: windows-x86_64-npu
+        build_number: 1
+        backend: npu
+        runner: windows-2022
+        platform: win_amd64
+        license: Apache-2.0 AND MIT AND BSD-3-Clause AND ISC AND curl
+        timeout: 30
