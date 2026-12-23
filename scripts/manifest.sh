@@ -19,6 +19,14 @@ tag="$3"
 
 manifest="$(mktemp -d)/engine-manifest.json"
 uv run --project "${lilbee}" --locked --no-dev python "${lilbee}/tools/write_pack_manifest.py" "${tag}" "${wheels}" > "${manifest}"
+# A rerun by hand must not publish a part of a batch.
+built="$(for wheel in "${wheels}"/lilbee_engine_*.whl; do basename "${wheel}"; done | sort)"
+drafted="$(gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" --json assets --jq '.assets[].name' \
+  | sed -n '/^lilbee_engine_.*\.whl$/p' | sort)"
+if [ "${built}" != "${drafted}" ]; then
+  echo "::error::The draft ${tag} does not hold exactly the packs of ${wheels}. It is not published."
+  exit 1
+fi
 gh release upload "${tag}" "${manifest}" --repo "${GITHUB_REPOSITORY}"
 gh release edit "${tag}" --repo "${GITHUB_REPOSITORY}" --draft=false --latest=false
 echo "Published ${tag}" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"

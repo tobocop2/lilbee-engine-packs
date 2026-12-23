@@ -45,21 +45,36 @@ refuse_empty "GITHUB_REPOSITORY" "${GITHUB_REPOSITORY:-}"
 tag="engine-packs-$(date -u +%Y%m%d)${suffix:+-${suffix}}"
 notes="Engine packs built from lilbee tag ${lilbee_tag} (commit ${lilbee_commit})."
 
-if gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
-  echo "::error::The release ${tag} exists. Give the batch a new tag_suffix."
+# The way out of a draft that an earlier run left.
+advice='Delete the draft, then use "Re-run failed jobs": it takes the same artifacts, with no new build, while the run keeps them.'
+
+if draft="$(gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" --json isDraft --jq .isDraft 2>/dev/null)"; then
+  if [ "${draft}" = true ]; then
+    echo "::error::The release ${tag} is a draft of an earlier run. ${advice}"
+  else
+    echo "::error::The release ${tag} exists. Give the batch a new tag_suffix."
+  fi
   exit 1
 fi
 wheels=("${dir}"/lilbee_engine_*.whl)
 [ -e "${wheels[0]}" ] || { echo "::error::No engine wheel was built."; exit 1; }
 # One file name holds one wheel: the record of a later release replaces the digest of an earlier one.
-assets="$(gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate --jq '.[].assets[].name')"
+# Each line: the asset name, true for a draft, the tag of the release.
+# The jq expression is for gh, so the shell must not expand it.
+# shellcheck disable=SC2016
+assets="$(gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate \
+  --jq '.[] | .tag_name as $tag | (.draft // false) as $draft | .assets[] | "\(.name) \($draft) \($tag)"')"
 clash=0
 for wheel in "${wheels[@]}"; do
   name="$(basename "${wheel}")"
-  if grep -qxF "${name}" <<< "${assets}"; then
+  held="$(awk -v name="${name}" '$1 == name { print $2, $3; exit }' <<< "${assets}")"
+  [ -n "${held}" ] || continue
+  if [ "${held%% *}" = true ]; then
+    echo "::error::The file ${name} is already an asset of a release, the draft ${held#* }. ${advice}"
+  else
     echo "::error::The file ${name} is already an asset of a release. Raise its build number."
-    clash=1
   fi
+  clash=1
 done
 [ "${clash}" -eq 0 ] || exit 1
 

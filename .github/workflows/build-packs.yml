@@ -427,6 +427,10 @@ jobs:
     if: ${{ inputs.publish && !cancelled() && needs.plan.outputs.any == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    # One publication at a time: a draft does not reserve its tag.
+    concurrency:
+      group: publish
+      cancel-in-progress: false
     permissions:
       contents: write
     env:

@@ -4,6 +4,9 @@
 
 load helpers
 
+ONE="lilbee_engine_tei-1-1.cpu-py3-none-win_amd64.whl"
+TWO="lilbee_engine_tei-1-1.cuda_sm80-py3-none-manylinux_2_34_x86_64.whl"
+
 setup() {
   use_stubs gh
   SCRIPT="${REPO_ROOT}/scripts/manifest.sh"
@@ -13,6 +16,10 @@ setup() {
   printf '%s\n' '#!/usr/bin/env bash' 'echo "$*" >> "${UV_LOG}"' 'exit "${WRITE_STATUS:-0}"' > "${BATS_TEST_TMPDIR}/bin/uv"
   chmod +x "${BATS_TEST_TMPDIR}/bin/uv"
   export PATH="${BATS_TEST_TMPDIR}/bin:${PATH}"
+  : > "${BATS_TEST_TMPDIR}/packs/${ONE}"
+  : > "${BATS_TEST_TMPDIR}/packs/${TWO}"
+  export STUB_GH_ASSETS="${BATS_TEST_TMPDIR}/assets"
+  printf '%s\n' "${TWO}" "${ONE}" > "${STUB_GH_ASSETS}"
 }
 
 manifest() {
@@ -24,8 +31,8 @@ manifest() {
   manifest
   [ "$status" -eq 0 ]
   grep -qxF "run --project ${LILBEE} --locked --no-dev python ${LILBEE}/tools/write_pack_manifest.py engine-packs-1 ${BATS_TEST_TMPDIR}/packs" "${UV_LOG}"
-  [[ "$(sed -n 1p "${STUB_GH_LOG}")" == "release upload engine-packs-1 "*"/engine-manifest.json --repo owner/packs" ]]
-  [ "$(sed -n 2p "${STUB_GH_LOG}")" = "release edit engine-packs-1 --repo owner/packs --draft=false --latest=false" ]
+  [[ "$(sed -n 2p "${STUB_GH_LOG}")" == "release upload engine-packs-1 "*"/engine-manifest.json --repo owner/packs" ]]
+  [ "$(sed -n 3p "${STUB_GH_LOG}")" = "release edit engine-packs-1 --repo owner/packs --draft=false --latest=false" ]
   [ "$(cat "${GITHUB_STEP_SUMMARY}")" = "Published engine-packs-1" ]
 }
 
@@ -42,6 +49,20 @@ manifest() {
   [ "$status" -eq 1 ]
   run grep '^release' "${STUB_GH_LOG}"
   [ "$status" -ne 0 ]
+}
+
+@test "a draft that lacks a pack of the folder, or holds one more, is not published" {
+  export STUB_GH_ALLOW_WRITE=1
+  local held
+  for held in "${ONE}" "${ONE} ${TWO} lilbee_engine_tei-1-2.cpu-py3-none-win_amd64.whl"; do
+    # shellcheck disable=SC2086
+    printf '%s\n' ${held} > "${STUB_GH_ASSETS}"
+    manifest
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"does not hold exactly the packs of"* ]]
+  done
+  run grep -E '^release (upload|edit)' "${STUB_GH_LOG}"
+  [ "$status" -eq 1 ]
 }
 
 @test "a missing value is refused before any call" {

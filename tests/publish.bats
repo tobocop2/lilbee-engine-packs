@@ -127,6 +127,33 @@ created() { grep -c '^release create' "${STUB_GH_LOG}" || true; }
   [ "$(grep -c '^api' "${STUB_GH_LOG}" || true)" -eq 0 ]
 }
 
+@test "a draft that an earlier run left is refused with the two steps that work" {
+  wheel "${WHEEL_4}"
+  export STUB_GH_TAG_EXISTS=1 STUB_GH_TAG_DRAFT=1
+  run bash "${SCRIPT}" "${DIR}" "" pin-3 abc123
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"is a draft of an earlier run. Delete the draft, then use \"Re-run failed jobs\""* ]]
+  [[ "$output" != *"tag_suffix"* ]]
+  [[ "$output" != *"manifest.sh"* ]]
+  [ "$(created)" -eq 0 ]
+}
+
+@test "a wheel that a draft holds is refused with the draft, not with a new build number" {
+  wheel "${WHEEL_4}"
+  jq -n --arg name "${WHEEL_4}" '[{tag_name: "engine-packs-9", draft: true, assets: [{name: $name}]}]' \
+    > "${STUB_GH_PAGES}/1.json"
+  run bash "${SCRIPT}" "${DIR}" "" pin-3 abc123
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"is already an asset of a release, the draft engine-packs-9. Delete the draft"* ]]
+  [[ "$output" != *"build number"* ]]
+  [ "$(created)" -eq 0 ]
+}
+
+@test "one publish run at a time publishes, and a waiting one is not cancelled" {
+  workflow="${REPO_ROOT}/.github/workflows/build-packs.yml"
+  [ "$(yq -o=json -I=0 '.jobs.publish.concurrency' "${workflow}")" = '{"group":"publish","cancel-in-progress":false}' ]
+}
+
 @test "a folder without an engine wheel is refused" {
   wheel "${WHEEL_4}.sha256" other-1-1-py3-none-any.whl
   run bash "${SCRIPT}" "${DIR}" "" pin-3 abc123
