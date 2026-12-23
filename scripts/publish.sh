@@ -80,4 +80,5 @@ fi
 
 gh release create "${tag}" "${wheels[@]}" --repo "${GITHUB_REPOSITORY}" --latest=false \
   ${prerelease_flag[@]+"${prerelease_flag[@]}"} --title "${tag}" --notes "${notes}"
+echo "tag=${tag}" >> "${GITHUB_OUTPUT:-/dev/null}"
 echo "Published ${tag}" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"

@@ -10,8 +10,8 @@ Each release of this repository is one batch of wheels. A batch has its own tag.
 3. The plan skips each cell whose wheel a release already ships, so a run builds only the new cells. To build a published cell again, raise its build number in `cells.yml`.
 4. The plan screens the licence that each cell declares with lilbee's own install check. If lilbee would refuse a cell, the run fails before any build starts.
 5. The workflow builds each wheel and checks it as `lilbee engine install` does. Then it creates the release with the `GITHUB_TOKEN` of this repository. No other token or secret exists. Set `prerelease` to create the release as a prerelease in the same call.
-6. The publish job then writes `engine_packs.json` from every batch that is not a draft or a prerelease, and uploads it to the release `engine-index`. An installed lilbee reads that list.
+6. The publish job then writes `engine-manifest.json` onto the batch release, with `tools/write_pack_manifest.py` of lilbee. It applies every published manifest to lilbee's record and uploads `engine_packs.json` to the release `engine-index`. An installed lilbee reads that list.
 
 ## Use a batch in lilbee
 
-Run `tools/gen_engine_packs.py` in lilbee with the new tags. It writes `engine_packs.json`.
+The `engine-manifest` workflow of lilbee applies the manifests each day and opens a pull request with the new pack list.

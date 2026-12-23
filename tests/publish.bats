@@ -80,6 +80,14 @@ created() { grep -c '^release create' "${STUB_GH_LOG}" || true; }
   [ "$(yq '.jobs.publish.env.PRERELEASE' "${workflow}")" = '${{ inputs.prerelease }}' ]
 }
 
+@test "the tag is an output of the step" {
+  export STUB_GH_ALLOW_WRITE=1 GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/output"
+  wheel "${WHEEL_4}"
+  run bash "${SCRIPT}" "${DIR}" llama pin-3 abc123
+  [ "$status" -eq 0 ]
+  [ "$(cat "${GITHUB_OUTPUT}")" = "tag=engine-packs-${TODAY}-llama" ]
+}
+
 @test "a tag suffix is appended to the tag" {
   export STUB_GH_ALLOW_WRITE=1
   wheel "${WHEEL_4}"

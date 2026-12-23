@@ -452,11 +452,14 @@ jobs:
         run: uv run --project lilbee --locked --no-dev python lilbee/tools/check_pack_licences.py wheels packs
 
       - name: Create the release and upload the wheels
+        id: release
         run: bash scripts/publish.sh packs "${SUFFIX}" "${LILBEE_TAG}" "${LILBEE_COMMIT}"
         env:
           LILBEE_TAG: ${{ needs.plan.outputs.lilbee_tag }}
           LILBEE_COMMIT: ${{ needs.plan.outputs.lilbee_commit }}
 
-      # An installed lilbee reads this list, so it follows each release.
+      # lilbee builds its pack list from the manifest, and an installed lilbee reads the list in engine-index.
       - name: Update the engine index
-        run: bash scripts/index.sh lilbee
+        run: bash scripts/index.sh lilbee packs "${TAG}"
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
