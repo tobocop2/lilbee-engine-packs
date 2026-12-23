@@ -50,7 +50,7 @@ engines:
         license: MIT
         timeout: 120
       - cell: windows-x86_64-vulkan
-        build_number: 5
+        build_number: 6
         backend: vulkan
         runner: windows-2022
         platform: win_amd64

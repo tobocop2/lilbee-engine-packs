@@ -16,7 +16,8 @@ setup() {
   printf '[]\n' > "${LIST}"
   printf '%s\n' '#!/usr/bin/env bash' 'echo "$*" >> "${UV_LOG}"' \
     'case "$*" in *apply_pack_manifests.py*)' \
-    '[ -n "${APPLY_UNREADABLE:-}" ] && exit 1; printf "[]\n" > "${LIST}"; exit "${APPLY_STATUS:-0}" ;; esac' \
+    '[ -n "${APPLY_UNREADABLE:-}" ] && exit 1; printf "[]\n" > "${LIST}"; exit "${APPLY_STATUS:-0}" ;;' \
+    '*write_pack_manifest.py*) echo new-manifest ;; esac' \
     'exit "${WRITE_STATUS:-0}"' \
     > "${BATS_TEST_TMPDIR}/bin/uv"
   chmod +x "${BATS_TEST_TMPDIR}/bin/uv"
@@ -34,6 +35,25 @@ index() {
   grep -qxF "run --project ${LILBEE} --locked --no-dev python ${LILBEE}/tools/write_pack_manifest.py engine-packs-1 ${BATS_TEST_TMPDIR}/packs" "${UV_LOG}"
   grep -q '^release upload engine-packs-1 .*/engine-manifest.json --repo owner/packs --clobber$' "${STUB_GH_LOG}"
   grep -qxF "run --project ${LILBEE} --locked --no-dev python ${LILBEE}/tools/apply_pack_manifests.py" "${UV_LOG}"
+}
+
+@test "a manifest that the release already holds stays as it is" {
+  export STUB_GH_ALLOW_WRITE=1 STUB_GH_MANIFEST="${BATS_TEST_TMPDIR}/published.json"
+  echo new-manifest > "${STUB_GH_MANIFEST}"
+  index
+  [ "$status" -eq 0 ]
+  run grep '^release upload engine-packs-1 ' "${STUB_GH_LOG}"
+  [ "$status" -eq 1 ]
+}
+
+@test "a failed manifest upload puts the old manifest back and writes no list" {
+  export STUB_GH_ALLOW_WRITE=1 STUB_GH_UPLOAD_FAIL_ONCE=1 STUB_GH_MANIFEST="${BATS_TEST_TMPDIR}/published.json"
+  echo old-manifest > "${STUB_GH_MANIFEST}"
+  index
+  [ "$status" -eq 1 ]
+  [ "$(grep -c '^release upload engine-packs-1 .*/engine-manifest.json ' "${STUB_GH_LOG}")" -eq 2 ]
+  run grep 'engine-index' "${STUB_GH_LOG}"
+  [ "$status" -eq 1 ]
 }
 
 @test "a repository with no engine-index release gets one that is never the latest" {
@@ -94,6 +114,8 @@ index() {
   [ "$(yq -r '.on | keys | join(" ")' "${workflow}")" = workflow_dispatch ]
   [ "$(yq -o=json -I=0 '.jobs.index.permissions' "${workflow}")" = '{"contents":"write"}' ]
   [ "$(yq -r '.jobs.index.env.TAG' "${workflow}")" = '${{ inputs.tag }}' ]
+  [ "$(yq -r '.jobs.index.steps[] | select(.id == "pin") | .run' "${workflow}")" = 'bash scripts/lilbee_ref.sh >> "$GITHUB_OUTPUT"' ]
+  [ "$(yq -r '.jobs.index.steps[] | select(.with.repository == "tobocop2/lilbee") | .with.ref' "${workflow}")" = '${{ steps.pin.outputs.ref }}' ]
   [ "$(yq -r '.jobs.index.steps[-2].run' "${workflow}")" = 'gh release download "${TAG}" --repo "${GITHUB_REPOSITORY}" --pattern '"'"'*.whl'"'"' --dir packs' ]
   [ "$(yq -r '.jobs.index.steps[-1].run' "${workflow}")" = 'bash scripts/index.sh lilbee packs "${TAG}"' ]
 }

@@ -31,7 +31,17 @@ tool() {  # script args...
 
 manifest="$(mktemp -d)/engine-manifest.json"
 tool write_pack_manifest.py "${tag}" "${wheels}" > "${manifest}"
-gh release upload "${tag}" "${manifest}" --repo "${GITHUB_REPOSITORY}" --clobber
+# --clobber deletes the old asset before the upload, so an equal manifest stays and a failed upload puts the old one back.
+old="$(mktemp -d)"
+gh release download "${tag}" --repo "${GITHUB_REPOSITORY}" --pattern engine-manifest.json --dir "${old}" >/dev/null 2>&1 || true
+old="${old}/engine-manifest.json"
+if ! cmp -s "${old}" "${manifest}"; then
+  if ! gh release upload "${tag}" "${manifest}" --repo "${GITHUB_REPOSITORY}" --clobber; then
+    if [ -f "${old}" ]; then gh release upload "${tag}" "${old}" --repo "${GITHUB_REPOSITORY}" --clobber; fi
+    echo "::error::the manifest of ${tag} was not uploaded" >&2
+    exit 1
+  fi
+fi
 
 # apply_pack_manifests.py exits with 1 both after it writes the list and when it writes nothing. The added empty
 # line stays only in a list that the tool did not write.

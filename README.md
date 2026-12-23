@@ -1,7 +1,7 @@
 # lilbee engine packs
 
 Engine wheels for [lilbee](https://github.com/tobocop2/lilbee): llama.cpp, mistral.rs, text-embeddings-inference, ik_llama.cpp, mlx and OpenVINO Model Server.
-Each release of this repository is one batch of wheels. A batch has its own tag. The publish job adds `engine-manifest.json` to the release, and nothing else changes it.
+Each release of this repository is one batch of wheels. A batch has its own tag. The publish job adds `engine-manifest.json` to the release, and only the `Update the engine index` workflow replaces it.
 
 ## Build a batch
 
