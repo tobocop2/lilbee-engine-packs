@@ -161,11 +161,11 @@ WIN_WHEEL="lilbee_engine_llama_cpp-1.2.3-4.cpu-py3-none-win_amd64.whl"
   [ "$status" -eq 1 ]
 }
 
-@test "the llama engine plans one OpenVINO cell, and it is the cell that the workflow builds from source" {
+@test "the llama engine plans one OpenVINO cell" {
   run bash "${SCRIPT}" llama linux-x86_64-openvino "${CELLS}"
   [ "$status" -eq 0 ]
   [ "$(count llama)" -eq 1 ]
-  [ "$(jq -c '.llama[0] | [.cell, .backend, .build, .runner, .platform, .build_number]' <<< "$output")" = '["linux-x86_64-openvino","openvino","source","ubuntu-22.04","manylinux_2_34_x86_64",1]' ]
+  [ "$(jq -c '.llama[0] | [.cell, .backend, .runner, .platform, .build_number]' <<< "$output")" = '["linux-x86_64-openvino","openvino","ubuntu-22.04","manylinux_2_34_x86_64",2]' ]
   [ "$(jq -r '.llama[0].license' <<< "$output")" = "MIT AND Apache-2.0 AND BSD-2-Clause" ]
   [ "$(jq -r '.llama[0].timeout' <<< "$output")" -eq 90 ]
 }

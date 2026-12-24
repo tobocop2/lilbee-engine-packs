@@ -3,6 +3,8 @@
 #   STUB_GH_LOG          a file that receives one line per call
 #   STUB_GH_PAGES        a folder of <n>.json files, one per page of the release list
 #   STUB_GH_TAG_EXISTS   1 makes `gh release view` succeed (the tag exists); otherwise it fails
+#   STUB_GH_TAG_DRAFT    1 makes `gh release view` print that the release is a draft
+#   STUB_GH_ASSETS       a file with the asset names that `gh release view --json assets` prints
 #   STUB_GH_API_FAIL     "now" fails the release list at once; "after-first-page" fails it after page 1
 #   STUB_GH_ALLOW_WRITE  1 lets a write call succeed. Without it, every write exits 99 with a message.
 # A write is any `gh release` verb other than view, and any `gh api` call that sets a method, a field or
@@ -39,7 +41,10 @@ case "${1:-}" in
     done ;;
   release)
     case "${2:-}" in
-      view) [ "${STUB_GH_TAG_EXISTS:-0}" = "1" ] || exit 1 ;;
+      view)
+        case "$*" in *"--json assets"*) cat "${STUB_GH_ASSETS:?}"; exit 0 ;; esac
+        [ "${STUB_GH_TAG_EXISTS:-0}" = "1" ] || exit 1
+        if [ "${STUB_GH_TAG_DRAFT:-0}" = "1" ]; then echo true; else echo false; fi ;;
       *) write_refused "release $*" ;;
     esac ;;
   *)

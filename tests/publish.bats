@@ -45,7 +45,7 @@ created() { grep -c '^release create' "${STUB_GH_LOG}" || true; }
   wheel "${WHEEL_4}"
   run bash "${SCRIPT}" "${DIR}" "" pin-3 abc123
   [ "$status" -eq 0 ]
-  grep -qxF "release create engine-packs-${TODAY} ${DIR}/${WHEEL_4} --repo owner/packs --latest=false --title engine-packs-${TODAY} --notes Engine packs built from lilbee tag pin-3 (commit abc123)." "${STUB_GH_LOG}"
+  grep -qxF "release create engine-packs-${TODAY} ${DIR}/${WHEEL_4} --repo owner/packs --draft --latest=false --title engine-packs-${TODAY} --notes Engine packs built from lilbee tag pin-3 (commit abc123)." "${STUB_GH_LOG}"
 }
 
 @test "PRERELEASE=true makes one create call with --prerelease and --latest=false" {
@@ -80,6 +80,14 @@ created() { grep -c '^release create' "${STUB_GH_LOG}" || true; }
   [ "$(yq '.jobs.publish.env.PRERELEASE' "${workflow}")" = '${{ inputs.prerelease }}' ]
 }
 
+@test "the tag is an output of the step" {
+  export STUB_GH_ALLOW_WRITE=1 GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/output"
+  wheel "${WHEEL_4}"
+  run bash "${SCRIPT}" "${DIR}" llama pin-3 abc123
+  [ "$status" -eq 0 ]
+  [ "$(cat "${GITHUB_OUTPUT}")" = "tag=engine-packs-${TODAY}-llama" ]
+}
+
 @test "a tag suffix is appended to the tag" {
   export STUB_GH_ALLOW_WRITE=1
   wheel "${WHEEL_4}"
@@ -101,12 +109,12 @@ created() { grep -c '^release create' "${STUB_GH_LOG}" || true; }
   [[ "${line}" != *other-1-1* ]]
 }
 
-@test "the release is published with the summary line" {
+@test "the draft is named in the summary line" {
   export STUB_GH_ALLOW_WRITE=1
   wheel "${WHEEL_4}"
   run bash "${SCRIPT}" "${DIR}" "" pin-3 abc123
   [ "$status" -eq 0 ]
-  [ "$(cat "${GITHUB_STEP_SUMMARY}")" = "Published engine-packs-${TODAY}" ]
+  [ "$(cat "${GITHUB_STEP_SUMMARY}")" = "Created the draft engine-packs-${TODAY}" ]
 }
 
 @test "a tag that exists is refused before any release list call and any create" {
@@ -117,6 +125,33 @@ created() { grep -c '^release create' "${STUB_GH_LOG}" || true; }
   [[ "$output" == *"::error::The release engine-packs-${TODAY} exists. Give the batch a new tag_suffix."* ]]
   [ "$(created)" -eq 0 ]
   [ "$(grep -c '^api' "${STUB_GH_LOG}" || true)" -eq 0 ]
+}
+
+@test "a draft that an earlier run left is refused with the two steps that work" {
+  wheel "${WHEEL_4}"
+  export STUB_GH_TAG_EXISTS=1 STUB_GH_TAG_DRAFT=1
+  run bash "${SCRIPT}" "${DIR}" "" pin-3 abc123
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"is a draft of an earlier run. Delete the draft, then use \"Re-run failed jobs\""* ]]
+  [[ "$output" != *"tag_suffix"* ]]
+  [[ "$output" != *"manifest.sh"* ]]
+  [ "$(created)" -eq 0 ]
+}
+
+@test "a wheel that a draft holds is refused with the draft, not with a new build number" {
+  wheel "${WHEEL_4}"
+  jq -n --arg name "${WHEEL_4}" '[{tag_name: "engine-packs-9", draft: true, assets: [{name: $name}]}]' \
+    > "${STUB_GH_PAGES}/1.json"
+  run bash "${SCRIPT}" "${DIR}" "" pin-3 abc123
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"is already an asset of a release, the draft engine-packs-9. Delete the draft"* ]]
+  [[ "$output" != *"build number"* ]]
+  [ "$(created)" -eq 0 ]
+}
+
+@test "one publish run at a time publishes, and a waiting one is not cancelled" {
+  workflow="${REPO_ROOT}/.github/workflows/build-packs.yml"
+  [ "$(yq -o=json -I=0 '.jobs.publish.concurrency' "${workflow}")" = '{"group":"publish","cancel-in-progress":false}' ]
 }
 
 @test "a folder without an engine wheel is refused" {
@@ -302,7 +337,7 @@ created() { grep -c '^release create' "${STUB_GH_LOG}" || true; }
   [ "$(yq '.jobs.publish.steps[] | select(.name == "Create the release and upload the wheels") | .run' "${workflow}")" = 'bash scripts/publish.sh packs "${SUFFIX}" "${LILBEE_TAG}" "${LILBEE_COMMIT}"' ]
   [ "$(yq '.jobs.publish.if' "${workflow}")" = "\${{ inputs.publish && !cancelled() && needs.plan.outputs.any == 'true' }}" ]
   [ "$(yq -o=json -I=0 '.jobs.publish.needs' "${workflow}")" = '["plan","cell","mistralrs","tei","ik","mlx","ovms"]' ]
-  [ "$(yq '.jobs.publish.permissions.contents' "${workflow}")" = "write" ]
+  [ "$(yq -o=json -I=0 '.jobs.publish.permissions' "${workflow}")" = '{"contents":"write"}' ]
   [ "$(yq '.jobs.publish.steps[] | select(.uses == "actions/download-artifact@v8") | .with.pattern' "${workflow}")" = "*-pack-*" ]
   [ "$(yq '.jobs.publish.env.GH_TOKEN' "${workflow}")" = '${{ github.token }}' ]
 }

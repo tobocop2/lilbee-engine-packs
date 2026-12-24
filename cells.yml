@@ -6,82 +6,74 @@ manylinux_image: quay.io/pypa/manylinux_2_34_x86_64@sha256:e0b7a1bdb4a0b7d519b29
 engines:
   llama:
     pins:
-      UPSTREAM_REPO: ggml-org/llama.cpp
-      UPSTREAM_TAG: b13614
+      # The source pin of lilbee (ENGINE_LLAMA_CPP_REPO and ENGINE_LLAMA_CPP_REF in its engine-versions.env); the
+      # pack refuses another source. The tag is the upstream b13614 with GET /memory, so the wheel version names b13614.
+      UPSTREAM_REPO: tobocop2/llama.cpp
+      UPSTREAM_TAG: memory-20261222-111419
       WHEEL_VERSION: 1.13614.1
       GO_LICENSES_VERSION: v2.0.1
       MACOSX_DEPLOYMENT_TARGET: '14.0'
     cells:
       - cell: windows-x86_64-cpu
-        build_number: 4
+        build_number: 5
         backend: cpu
         runner: windows-2022
-        asset: llama-b13614-bin-win-cpu-x64.zip
         platform: win_amd64
-        license: MIT AND Apache-2.0 WITH LLVM-exception AND LicenseRef-Microsoft-VC-Runtime
-        timeout: 45
+        license: MIT AND LicenseRef-Microsoft-VC-Runtime
+        timeout: 90
       - cell: windows-x86_64-cuda
-        build_number: 4
+        build_number: 5
         backend: cuda
         runner: windows-2022
-        asset: llama-b13614-bin-win-cuda-12.4-x64.zip
-        extra_asset: cudart-llama-bin-win-cuda-12.4-x64.zip
         platform: win_amd64
-        license: MIT AND LicenseRef-NVIDIA-CUDA-EULA AND Apache-2.0 WITH LLVM-exception AND LicenseRef-Microsoft-VC-Runtime
-        timeout: 60
+        license: MIT AND LicenseRef-NVIDIA-CUDA-EULA AND LicenseRef-Microsoft-VC-Runtime
+        timeout: 350
       - cell: macos-arm64-metal
-        build_number: 3
+        build_number: 4
         backend: metal
         runner: macos-15
-        asset: llama-b13614-bin-macos-arm64.tar.gz
         platform: macosx_14_0_arm64
         license: MIT
-        timeout: 45
+        timeout: 60
       - cell: linux-x86_64-cuda
-        build_number: 3
+        build_number: 4
         backend: cuda
         runner: ubuntu-22.04
-        build: source
         platform: manylinux_2_34_x86_64
         license: MIT AND LicenseRef-NVIDIA-CUDA-EULA
         timeout: 350
       - cell: linux-x86_64-cpu
-        build_number: 3
+        build_number: 4
         backend: cpu
         runner: ubuntu-22.04
-        build: source
         platform: manylinux_2_34_x86_64
         license: MIT
         timeout: 120
       - cell: windows-x86_64-vulkan
-        build_number: 4
+        build_number: 6
         backend: vulkan
         runner: windows-2022
-        asset: llama-b13614-bin-win-vulkan-x64.zip
         platform: win_amd64
-        license: MIT AND Apache-2.0 WITH LLVM-exception AND LicenseRef-Microsoft-VC-Runtime
-        timeout: 45
+        license: MIT AND LicenseRef-Microsoft-VC-Runtime
+        timeout: 120
       - cell: linux-x86_64-vulkan
-        build_number: 3
+        build_number: 4
         backend: vulkan
         runner: ubuntu-22.04
-        build: source
         platform: manylinux_2_34_x86_64
         license: MIT
         timeout: 120
       - cell: linux-x86_64-openvino
-        build_number: 1
+        build_number: 2
         backend: openvino
         runner: ubuntu-22.04
-        build: source
         platform: manylinux_2_34_x86_64
         license: MIT AND Apache-2.0 AND BSD-2-Clause
         timeout: 90
       - cell: linux-x86_64-rocm
-        build_number: 3
+        build_number: 4
         backend: rocm
         runner: ubuntu-22.04
-        build: source
         platform: manylinux_2_34_x86_64
         license: MIT AND BSD-3-Clause AND NCSA AND Apache-2.0 WITH LLVM-exception
         timeout: 350
