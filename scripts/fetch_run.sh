@@ -10,7 +10,10 @@
 #   - a run that is not a workflow_dispatch run of this repository on its default branch;
 #   - a selected cell that the run did not build, or whose artifact has expired or is missing;
 #   - a pack whose name is not the one that the plan gives now (source version, build number);
+#   - packs that name more than one lilbee commit, or a .lilbee-commit file that holds no commit;
 #   - a recipe or pin file of the engine that differs between the lilbee commit of the run and of LILBEE_REF.
+# The lilbee commit of the run is the one that the .lilbee-commit file of each pack names. A pack
+# with no such file has the commit of LILBEE_REF at the commit of the run.
 # GITHUB_REPOSITORY (owner/name) names the repository; GH_TOKEN (actions: read) lets gh read the run.
 
 set -euo pipefail
@@ -104,11 +107,31 @@ if [ -n "${problems}" ]; then
   exit 1
 fi
 
-# The lilbee tag and commit that the run built from: LILBEE_REF at the commit of the run.
+# LILBEE_REF at the commit of the run. The input lilbee_ref of this run says nothing about that one.
 gh api -H "Accept: application/vnd.github.raw" "repos/${repo}/contents/LILBEE_REF?ref=${head}" > "${work}/LILBEE_REF"
-built_ref="$(bash "${scripts}/lilbee_ref.sh" "${work}/LILBEE_REF")"
-built_tag="$(sed -n 's/^tag=//p' <<< "${built_ref}")"
-built_commit="$(sed -n 's/^commit=//p' <<< "${built_ref}")"
+file_ref="$(LILBEE_REF_INPUT='' bash "${scripts}/lilbee_ref.sh" "${work}/LILBEE_REF")"
+file_commit="$(sed -n 's/^commit=//p' <<< "${file_ref}")"
+
+: > "${work}/commits"
+while read -r id artifact archive <&3; do
+  mkdir "${work}/${artifact}"
+  gh run download "${run}" --repo "${repo}" --name "${artifact}" --dir "${work}/${artifact}"
+  packs="$(pack_files "${work}/${artifact}" | sed 's|.*/||')"
+  [ "${packs}" = "${archive}" ] \
+    || refuse "the run ${run} built ${packs:-no pack} for ${id}, and the plan now names ${archive}."
+  commit="${file_commit}"
+  if [ -f "${work}/${artifact}/${archive}.lilbee-commit" ]; then
+    commit="$(tr -d '[:space:]' < "${work}/${artifact}/${archive}.lilbee-commit")"
+    [[ "${commit}" =~ ^[0-9a-f]{40}$ ]] || refuse "the lilbee commit file of ${archive} holds '${commit}', which is not a commit."
+  fi
+  echo "${commit}" >> "${work}/commits"
+done 3< "${work}/take"
+
+built_commit="$(sort -u "${work}/commits")"
+[ "$(wc -l <<< "${built_commit}")" -eq 1 ] \
+  || refuse "the packs of the run ${run} name more than one lilbee commit: $(echo "${built_commit}" | tr '\n' ' ')"
+built_tag="${built_commit}"
+[ "${built_commit}" != "${file_commit}" ] || built_tag="$(sed -n 's/^tag=//p' <<< "${file_ref}")"
 if [ "${built_commit}" != "${current}" ]; then
   git -C "${lilbee}" fetch --quiet --depth 1 "${LILBEE_REPO:-https://github.com/tobocop2/lilbee}" "${built_commit}" \
     || refuse "the lilbee commit ${built_commit} of the run ${run} cannot be fetched."
@@ -122,11 +145,6 @@ fi
 
 mkdir -p "${out}"
 while read -r id artifact archive <&3; do
-  mkdir "${work}/${artifact}"
-  gh run download "${run}" --repo "${repo}" --name "${artifact}" --dir "${work}/${artifact}"
-  packs="$(pack_files "${work}/${artifact}" | sed 's|.*/||')"
-  [ "${packs}" = "${archive}" ] \
-    || refuse "the run ${run} built ${packs:-no pack} for ${id}, and the plan now names ${archive}."
   mv "${work}/${artifact}/${archive}" "${out}/"
 done 3< "${work}/take"
 
