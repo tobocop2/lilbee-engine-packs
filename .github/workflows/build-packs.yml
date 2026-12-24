@@ -61,6 +61,7 @@ jobs:
       ovms: ${{ steps.plan.outputs.ovms }}
       lemonade: ${{ steps.plan.outputs.lemonade }}
       any: ${{ steps.plan.outputs.any }}
+      from_run: ${{ steps.plan.outputs.from_run }}
     steps:
       - uses: actions/checkout@v7
       - id: pin
@@ -82,8 +83,11 @@ jobs:
         run: |
           set -euo pipefail
           bash scripts/plan.sh "${ENGINE}" "" cells.yml published.txt > plan.json
-          jq -r --arg from "${FROM_RUN:-}" 'to_entries[] | "\(.key)=\(if $from == "" then .value else [] end | tojson)"' plan.json >> "$GITHUB_OUTPUT"
-          echo "any=$(jq 'any(.[]; length > 0)' plan.json)" >> "$GITHUB_OUTPUT"
+          {
+            jq -r --arg from "${FROM_RUN:-}" 'to_entries[] | "\(.key)=\(if $from == "" then .value else [] end | tojson)"' plan.json
+            echo "any=$(jq 'any(.[]; length > 0)' plan.json)"
+            echo "from_run=${FROM_RUN:+true}"
+          } >> "$GITHUB_OUTPUT"
       - uses: astral-sh/setup-uv@v7
       # A cell whose declared licence lilbee would refuse fails the run before any build starts.
       - name: Screen the licence of each planned cell

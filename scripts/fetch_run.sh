@@ -7,6 +7,7 @@
 # Prints the lilbee tag and commit that built them, as "tag=" and "commit=" lines, on stdout.
 # The selected cells are those that the plan of <engine> gives now. The script refuses:
 #   - a run of another workflow;
+#   - a run that is not a workflow_dispatch run of this repository on its default branch;
 #   - a selected cell that the run did not build, or whose artifact has expired or is missing;
 #   - a pack whose name is not the one that the plan gives now (source version, build number);
 #   - a recipe or pin file of the engine that differs between the lilbee commit of the run and of LILBEE_REF.
@@ -53,15 +54,22 @@ recipe_paths() {  # engine
 [[ "${run}" =~ ^[0-9]+$ ]] || refuse "'${run}' is not a run ID."
 work="$(mktemp -d)"
 
-gh api "repos/${repo}/actions/runs/${run}" --jq '"\(.path) \(.head_sha)"' > "${work}/run" \
+gh api "repos/${repo}/actions/runs/${run}" \
+  --jq '"\(.path) \(.head_sha) \(.event) \(.head_repository.full_name) \(.head_branch)"' > "${work}/run" \
   || refuse "the run ${run} of ${repo} cannot be read."
-read -r path head < "${work}/run"
+read -r path head event origin branch < "${work}/run"
 [ "${path%%@*}" = "${workflow}" ] || refuse "the run ${run} is a run of ${path%%@*}, not of ${workflow}."
+# A pull request can change what the workflow runs, so only a dispatch of reviewed code is taken.
+default="$(gh api "repos/${repo}" --jq .default_branch)" || refuse "the default branch of ${repo} cannot be read."
+[ "${event}" = workflow_dispatch ] || refuse "the run ${run} is a ${event} run, not a workflow_dispatch run."
+[ "${origin}" = "${repo}" ] || refuse "the run ${run} runs the code of ${origin}, not of ${repo}."
+[ "${branch}" = "${default}" ] || refuse "the run ${run} is on the branch ${branch}, not on ${default}."
 
 GITHUB_REPOSITORY="${repo}" bash "${scripts}/published.sh" > "${work}/published.txt"
 LILBEE_DIR="${lilbee}" PLAN_ROWS_FILE="${work}/rows.txt" \
   bash "${scripts}/plan.sh" "${engine}" "" "${scripts}/../cells.yml" "${work}/published.txt" > /dev/null
 [ -s "${work}/rows.txt" ] || refuse "every selected cell is published, so there is nothing to publish."
+GITHUB_REPOSITORY="${repo}" bash "${scripts}/draft_check.sh" "${work}/rows.txt"
 
 gh api "repos/${repo}/actions/runs/${run}/jobs" --paginate --jq '.jobs[] | "\(.conclusion) \(.name)"' > "${work}/jobs"
 # The jq expression is for gh, so the shell must not expand it.

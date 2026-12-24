@@ -180,7 +180,7 @@ no_release() {
   mk pack CELL=mistralrs-linux-cpu
   STUB_UNAME_S=Darwin STUB_UNAME_M=arm64 mk pack CELL=mistralrs-mac
   mkdir "${BATS_TEST_TMPDIR}/both"
-  cp "${PACKS}/dist/mistralrs-linux-cpu/${CPU}" "${PACKS}/dist/mistralrs-mac/${MAC}" "${BATS_TEST_TMPDIR}/both/"
+  cp "${PACKS}/dist/mistralrs-linux-cpu/${CPU}"* "${PACKS}/dist/mistralrs-mac/${MAC}"* "${BATS_TEST_TMPDIR}/both/"
   mk publish DIR="${BATS_TEST_TMPDIR}/both" SUFFIX=two
   [ "$status" -eq 0 ]
   [ "$(published_assets "engine-packs-${TODAY}-two")" = "engine-manifest.json ${CPU} ${MAC} " ]

@@ -4,7 +4,8 @@
 #   bash scripts/local_publish.sh <pack-dir> <tag-suffix>
 #   RUN=<run-id> ENGINE=<engine> bash scripts/local_publish.sh "" <tag-suffix>
 #
-# <pack-dir> holds the archives of one batch, from one or several computers. RUN takes the packs of an
+# <pack-dir> holds the archives of one batch, from one or several computers, each with its .sha256 and
+# .lilbee-commit files. Each archive must be the one that the plan names for a cell of ENGINE (default: all). RUN takes the packs of an
 # earlier run of build-packs.yml instead (scripts/fetch_run.sh). GITHUB_REPOSITORY names the repository
 # (default: tobocop2/lilbee-engine-packs). Nothing is written when a check fails.
 
@@ -15,6 +16,8 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "${root}/scripts/local.bash"
 # shellcheck source=scripts/pack_name.bash
 source "${root}/scripts/pack_name.bash"
+# shellcheck source=scripts/host.bash
+source "${root}/scripts/host.bash"
 
 [ "$#" -eq 2 ] || fail "usage: local_publish.sh <pack-dir> <tag-suffix>"
 dir="$1"
@@ -25,7 +28,7 @@ if [ -n "${RUN:-}" ]; then
   require_commands git gh uv jq yq
 else
   [ -n "${dir}" ] || fail "usage: local_publish.sh <pack-dir> <tag-suffix>"
-  require_commands git gh uv yq
+  require_commands git gh uv jq yq
 fi
 require_write_access "${GITHUB_REPOSITORY}"
 require_asset_digests "${GITHUB_REPOSITORY}"
@@ -37,8 +40,20 @@ load_lilbee_ref "${root}"
 tree="$(lilbee_tree "${root}")"
 tag="${LILBEE_TAG}"
 commit="${LILBEE_COMMIT}"
-if [ -n "${RUN:-}" ]; then
-  mkdir -p "${root}/.work"
+mkdir -p "${root}/.work"
+if [ -z "${RUN:-}" ]; then
+  # Every cell, published or not: publish.sh names the release that holds a published one.
+  rows="$(mktemp "${root}/.work/rows.XXXXXX")"
+  LILBEE_DIR="${tree}" PLAN_ROWS_FILE="${rows}" \
+    bash "${root}/scripts/plan.sh" "${ENGINE:-all}" "" "${root}/cells.yml" > /dev/null
+  while IFS= read -r pack; do
+    name="${pack##*/}"
+    awk -v name="${name}" '$5 == name { found = 1 } END { exit !found }' "${rows}" \
+      || fail "${name} is not the pack that the plan names for a cell of ${ENGINE:-all}: check its version and build number."
+    built_pack "${dir}" "${name}" \
+      || fail "${name} needs ${name}.sha256 with its digest and ${name}.lilbee-commit with the commit ${LILBEE_COMMIT}. Copy the three files from dist/<cell>/."
+  done < <(pack_files "${dir}")
+else
   dir="$(mktemp -d "${root}/.work/run.XXXXXX")"
   built="$(bash "${root}/scripts/fetch_run.sh" "${RUN}" "${ENGINE}" "${tree}" "${LILBEE_COMMIT}" "${dir}")"
   tag="$(sed -n 's/^tag=//p' <<< "${built}")"

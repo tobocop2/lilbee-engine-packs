@@ -4,8 +4,8 @@
 #   bash scripts/release.sh <engine> [tag-suffix]
 #
 # <engine> is an engine of cells.yml, or all. The suffix is the engine name by default.
-# A cell is built when dist/<id>/ holds its archive, a matching .sha256 file and the lilbee commit of
-# LILBEE_REF. A built cell is not built again. A cell that needs another system is named, and the batch
+# A cell is built when dist/<id>/ holds its archive, a matching <archive>.sha256 file and an
+# <archive>.lilbee-commit file that names the commit of LILBEE_REF. A built cell is not built again. A cell that needs another system is named, and the batch
 # ships without it: the next run ships it. A failed build publishes nothing.
 # Every check of the logins and the tools runs before the first build.
 
@@ -40,24 +40,14 @@ LILBEE_DIR="${tree}" PLAN_ROWS_FILE="${work}/rows.txt" \
   bash "${root}/scripts/plan.sh" "${engine}" "" "${root}/cells.yml" "${work}/published.txt" > "${work}/plan.json"
 uv run --project "${tree}" --locked --no-dev python "${tree}/tools/check_pack_licences.py" terms "${work}/plan.json"
 
-# A built pack of this lilbee commit, with the digest that its build wrote.
-built() {  # folder archive
-  local want got
-  [ -f "$1/$2" ] && [ -f "$1/$2.sha256" ] && [ -f "$1/.lilbee-commit" ] || return 1
-  [ "$(cat "$1/.lilbee-commit")" = "${LILBEE_COMMIT}" ] || return 1
-  read -r want _ < "$1/$2.sha256"
-  got="$(sha256_lines "$1/$2")"
-  [ "${got%% *}" = "${want}" ]
-}
-
 host="$(this_host)"
 ready=()
 todo=()
 elsewhere=()
 missing=""
 while read -r id cell_engine backend platform archive _; do
-  needs="$(host_for_platform "${platform}")" || fail "cell ${id} has the platform '${platform}', which no computer builds."
-  if built "${root}/dist/${id}" "${archive}"; then
+  needs="$(host_for_platform "${platform}")"
+  if built_pack "${root}/dist/${id}" "${archive}"; then
     echo "release: ${id} is built already."
     ready+=("${root}/dist/${id}/${archive}")
   elif [ "${needs}" != "${host}" ]; then
@@ -75,6 +65,7 @@ report_elsewhere() {
   printf '  %s\n' "${elsewhere[@]}"
 }
 
+bash "${root}/scripts/draft_check.sh" "${work}/rows.txt"
 if [ "$(wc -l < "${work}/rows.txt")" -eq 0 ]; then
   echo "release: every selected cell is published. There is nothing to build or publish."
   exit 0
@@ -84,7 +75,8 @@ report_elsewhere
 ${missing%$'\n'}"
 # publish.sh refuses a tag that exists. Refuse it here, before hours of builds.
 tag="$(release_tag "${suffix}")"
-if gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" --json isDraft > /dev/null 2>&1; then
+if draft="$(gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" --json isDraft --jq .isDraft 2> /dev/null)"; then
+  [ "${draft}" != true ] || fail "the release ${tag} is a draft of an earlier run. Nothing was built. Delete it (gh release delete ${tag} --repo ${GITHUB_REPOSITORY} --yes), then run the command again."
   fail "the release ${tag} exists. Nothing was built. Give this batch another suffix: make release ENGINE=${engine} SUFFIX=<suffix>"
 fi
 
@@ -102,7 +94,7 @@ for item in ${todo[@]+"${todo[@]}"}; do
   # A recipe refuses its scratch folder of an earlier build, so each build gets a new TMPDIR.
   scratch="$(mktemp -d "${work}/tmp.XXXXXX")"
   if env -u LILBEE_DIR -u LILBEE_DEV TMPDIR="${scratch}" bash "${root}/scripts/pack.sh" "${id}" \
-    && built "${root}/dist/${id}" "${archive}"; then
+    && built_pack "${root}/dist/${id}" "${archive}"; then
     ready+=("${root}/dist/${id}/${archive}")
   else
     failed+=("${id}")
@@ -118,7 +110,9 @@ fi
 
 mkdir "${work}/packs"
 for pack in "${ready[@]}"; do
-  ln "${pack}" "${work}/packs/" 2> /dev/null || cp "${pack}" "${work}/packs/"
+  for file in "${pack}" "${pack}.sha256" "${pack}.lilbee-commit"; do
+    ln "${file}" "${work}/packs/" 2> /dev/null || cp "${file}" "${work}/packs/"
+  done
 done
-bash "${root}/scripts/local_publish.sh" "${work}/packs" "${suffix}"
+RUN="" ENGINE="${engine}" bash "${root}/scripts/local_publish.sh" "${work}/packs" "${suffix}"
 report_elsewhere

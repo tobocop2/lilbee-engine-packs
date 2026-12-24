@@ -22,7 +22,7 @@ stage="$(mktemp -d)"
 ln -s "${root}/scripts" "${stage}/scripts"
 ln -s "$(cd "$1" && pwd)" "${stage}/lilbee"
 ln -s "$(cd "$2" && pwd)" "${stage}/packs"
-export SUFFIX="$3" LILBEE_TAG="$4" LILBEE_COMMIT="$5" TAG=""
+export PUBLISH_LOCAL=1 SUFFIX="$3" LILBEE_TAG="$4" LILBEE_COMMIT="$5" TAG=""
 
 count="$(yq -r "${steps} | length" "${workflow}")"
 [ "${count}" -gt 0 ] || { echo "publish_batch: ${workflow} has no publish step." >&2; exit 1; }

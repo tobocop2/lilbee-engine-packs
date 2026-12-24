@@ -30,9 +30,13 @@ require_write_access() {  # repository
 # The recipes and manifest.sh compare each pack with the digest that "gh release view --json assets" lists, and
 # an old gh lists none. The latest release of the repository shows it; a repository with no release passes.
 require_asset_digests() {  # repository
-  local digest
-  digest="$(gh release view --repo "$1" --json assets \
-    --jq 'if (.assets | length) == 0 then "none" else (.assets[0].digest // "") end' 2> /dev/null | tr -d '\r')" || return 0
+  local digest errors
+  errors="$(mktemp)"
+  if ! digest="$(gh release view --repo "$1" --json assets \
+    --jq 'if (.assets | length) == 0 then "none" else (.assets[0].digest // "") end' 2> "${errors}" | tr -d '\r')"; then
+    grep -q "release not found" "${errors}" && return 0
+    fail "the latest release of $1 cannot be read: $(cat "${errors}")"
+  fi
   [ -n "${digest}" ] || fail "your gh does not list the digest of a release asset. Install a newer gh: https://cli.github.com"
 }
 
@@ -61,6 +65,16 @@ lilbee_tree() {  # root
     || fail "${tree} is not at commit ${LILBEE_COMMIT} of the lilbee tag ${LILBEE_TAG}."
   [ -z "$(git -C "${tree}" status --porcelain)" ] || fail "${tree} has changed files. Use a fresh checkout."
   (cd "${tree}" && pwd)
+}
+
+# A pack of the lilbee commit of LILBEE_REF, with the digest that its build wrote. Source host.bash too.
+built_pack() {  # folder archive
+  local want got
+  [ -f "$1/$2" ] && [ -f "$1/$2.sha256" ] && [ -f "$1/$2.lilbee-commit" ] || return 1
+  [ "$(tr -d '\r' < "$1/$2.lilbee-commit")" = "${LILBEE_COMMIT}" ] || return 1
+  read -r want _ < "$1/$2.sha256"
+  got="$(sha256_lines "$1/$2")"
+  [ "${got%% *}" = "${want}" ]
 }
 
 python_312_present() {

@@ -19,6 +19,10 @@ setup() {
   : > "${BATS_TEST_TMPDIR}/packs/${ONE}"
   : > "${BATS_TEST_TMPDIR}/packs/${TWO}"
   export STUB_GH_ASSETS="${BATS_TEST_TMPDIR}/assets"
+  # No release ships a pack of the folder.
+  export STUB_GH_PAGES="${BATS_TEST_TMPDIR}/pages"
+  mkdir "${STUB_GH_PAGES}"
+  echo '[]' > "${STUB_GH_PAGES}/1.json"
   assets "${TWO}" "${ONE}"
 }
 
@@ -40,7 +44,7 @@ manifest() {
   [ "$status" -eq 0 ]
   grep -qxF "run --project ${LILBEE} --locked --no-dev python ${LILBEE}/tools/write_pack_manifest.py engine-packs-1 ${BATS_TEST_TMPDIR}/packs" "${UV_LOG}"
   [[ "$(sed -n 2p "${STUB_GH_LOG}")" == "release upload engine-packs-1 "*"/engine-manifest.json --repo owner/packs" ]]
-  [ "$(sed -n 3p "${STUB_GH_LOG}")" = "release edit engine-packs-1 --repo owner/packs --draft=false --latest=false" ]
+  [ "$(sed -n 4p "${STUB_GH_LOG}")" = "release edit engine-packs-1 --repo owner/packs --draft=false --latest=false" ]
   [ "$(cat "${GITHUB_STEP_SUMMARY}")" = "Published engine-packs-1" ]
 }
 

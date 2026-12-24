@@ -24,32 +24,37 @@ LILBEE_COMMIT ?=
 
 RUN ?=
 
+# The recipes read these from the environment, so no value of them becomes a part of a shell line.
+# GIVEN_ENGINE is ENGINE without the default of this file.
+export REPO DIR SUFFIX RUN LILBEE_TAG LILBEE_COMMIT
+export GIVEN_ENGINE = $(if $(filter file,$(origin ENGINE)),,$(ENGINE))
+
 .PHONY: plan pack publish-dry release publish tools lint test test-lilbee check
 
 # Build each unpublished cell of an engine that this computer can build, then publish them.
 # The tag suffix is the engine name unless SUFFIX is given.
 #   make release ENGINE=mistralrs
 release:
-	@GITHUB_REPOSITORY="$(REPO)" bash scripts/release.sh "$(if $(filter file,$(origin ENGINE)),,$(ENGINE))" "$(SUFFIX)"
+	@GITHUB_REPOSITORY="$$REPO" bash scripts/release.sh "$$GIVEN_ENGINE" "$$SUFFIX"
 
 # Publish the packs of a folder, as the publish job does. RUN takes the packs of an earlier workflow run.
 #   make publish DIR=packs SUFFIX=llama
 #   make publish RUN=123456 ENGINE=ik SUFFIX=ik
 publish:
-	@GITHUB_REPOSITORY="$(REPO)" RUN="$(RUN)" ENGINE="$(if $(filter file,$(origin ENGINE)),,$(ENGINE))" \
-	  bash scripts/local_publish.sh "$(if $(RUN),$(if $(filter file,$(origin DIR)),,$(DIR)),$(DIR))" "$(SUFFIX)"
+	@GITHUB_REPOSITORY="$$REPO" ENGINE="$$GIVEN_ENGINE" \
+	  bash scripts/local_publish.sh "$(if $(RUN),$(if $(filter file,$(origin DIR)),,$$DIR),$$DIR)" "$$SUFFIX"
 
 # Print the tag, the asset names and the notes of a release, and create nothing. gh reads the releases of REPO,
 # so it needs a login. DIR holds the pack archives. By default the lilbee tag and commit come from LILBEE_REF.
 #   make publish-dry DIR=dist SUFFIX=x
 publish-dry:
-	@tag="$(LILBEE_TAG)"; commit="$(LILBEE_COMMIT)"; \
+	@tag="$$LILBEE_TAG"; commit="$$LILBEE_COMMIT"; \
 	if [ -z "$$tag" ] || [ -z "$$commit" ]; then \
 	  out="$$(bash scripts/lilbee_ref.sh LILBEE_REF)"; \
 	  tag="$${tag:-$$(sed -n 's/^tag=//p' <<< "$$out")}"; \
 	  commit="$${commit:-$$(sed -n 's/^commit=//p' <<< "$$out")}"; \
 	fi; \
-	GITHUB_REPOSITORY="$(REPO)" bash scripts/publish.sh --dry-run "$(DIR)" "$(SUFFIX)" "$$tag" "$$commit"
+	GITHUB_REPOSITORY="$$REPO" bash scripts/publish.sh --dry-run "$$DIR" "$$SUFFIX" "$$tag" "$$commit"
 
 # Print the matrix JSON that build-packs.yml uses: make plan ENGINE=tei CELL=tei-linux-x86_64-cpu
 # LILBEE_DIR names a lilbee tree at LILBEE_REF. PUBLISHED names the list of published packs, as scripts/published.sh writes it. The plan then drops those cells.

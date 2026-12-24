@@ -49,12 +49,18 @@ refuse_empty "GITHUB_REPOSITORY" "${GITHUB_REPOSITORY:-}"
 tag="$(release_tag "${suffix}")"
 notes="Engine packs built from lilbee tag ${lilbee_tag} (commit ${lilbee_commit})."
 
-# The way out of a draft that an earlier run left.
-advice='Delete the draft, then use "Re-run failed jobs": it takes the same artifacts, with no new build, while the run keeps them.'
+# The way out of a draft that an earlier run left. publish_batch.sh sets PUBLISH_LOCAL.
+advice() {  # draft-tag
+  if [ "${PUBLISH_LOCAL:-}" = 1 ]; then
+    echo "Delete the draft (gh release delete $1 --repo ${GITHUB_REPOSITORY} --yes), then run the same command again."
+  else
+    echo 'Delete the draft, then use "Re-run failed jobs": it takes the same artifacts, with no new build, while the run keeps them.'
+  fi
+}
 
 if draft="$(gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" --json isDraft --jq .isDraft 2>/dev/null)"; then
   if [ "${draft}" = true ]; then
-    echo "::error::The release ${tag} is a draft of an earlier run. ${advice}"
+    echo "::error::The release ${tag} is a draft of an earlier run. $(advice "${tag}")"
   else
     echo "::error::The release ${tag} exists. Give the batch a new tag_suffix."
   fi
@@ -81,7 +87,7 @@ for pack in "${packs[@]}"; do
   held="$(awk -v name="${name}" '$1 == name { print $2, $3; exit }' <<< "${assets}")"
   [ -n "${held}" ] || continue
   if [ "${held%% *}" = true ]; then
-    echo "::error::The file ${name} is already an asset of a release, the draft ${held#* }. ${advice}"
+    echo "::error::The file ${name} is already an asset of a release, the draft ${held#* }. $(advice "${held#* }")"
   else
     echo "::error::The file ${name} is already an asset of a release. Raise its build number."
   fi

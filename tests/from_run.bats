@@ -13,7 +13,8 @@ setup() {
   local_setup
   export STUB_GH_RUN="${BATS_TEST_TMPDIR}/run"
   mkdir -p "${STUB_GH_RUN}/files"
-  echo '{"path": ".github/workflows/build-packs.yml", "head_sha": "abc123"}' > "${STUB_GH_RUN}/run.json"
+  jq -n '{path: ".github/workflows/build-packs.yml", head_sha: "abc123", event: "workflow_dispatch",
+    head_repository: {full_name: "tobocop2/lilbee-engine-packs"}, head_branch: "main"}' > "${STUB_GH_RUN}/run.json"
   echo "${COMMIT}" > "${STUB_GH_RUN}/LILBEE_REF"
   local cell name jobs='[]' artifacts='[]'
   for cell in "mistralrs-linux-cpu ${CPU}" "mistralrs-linux-cuda ${CUDA}" "mistralrs-mac ${MAC}" "mistralrs-win ${WIN}"; do
@@ -181,7 +182,7 @@ next_commit() {  # file
   yq -r '.jobs.publish.steps[] | select(.id == "earlier") | .run' "${workflow}" > "${BATS_TEST_TMPDIR}/step.sh"
   git clone -q "${LILBEE_REPO}" "${PACKS}/lilbee"
   cd "${PACKS}"
-  FROM_RUN=77 ENGINE=mistralrs LILBEE_COMMIT="${COMMIT}" GITHUB_REPOSITORY=owner/packs \
+  FROM_RUN=77 ENGINE=mistralrs LILBEE_COMMIT="${COMMIT}" GITHUB_REPOSITORY=tobocop2/lilbee-engine-packs \
     GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/output" run bash "${BATS_TEST_TMPDIR}/step.sh"
   [ "$status" -eq 0 ]
   [ "$(cat "${BATS_TEST_TMPDIR}/output")" = "tag=${COMMIT}"$'\n'"commit=${COMMIT}" ]
@@ -198,4 +199,58 @@ next_commit() {  # file
   echo 0000000000000000000000000000000000000000 > "${STUB_GH_RUN}/LILBEE_REF"
   publish_run
   refused "cannot be fetched"
+}
+
+@test "a run of a pull request is refused" {
+  change run.json '.event = "pull_request"'
+  publish_run
+  refused "is a pull_request run, not a workflow_dispatch run"
+}
+
+@test "a run of a fork is refused" {
+  change run.json '.head_repository.full_name = "stranger/lilbee-engine-packs"'
+  publish_run
+  refused "runs the code of stranger/lilbee-engine-packs"
+}
+
+@test "a run of another branch is refused" {
+  change run.json '.head_branch = "feat/x"'
+  publish_run
+  refused "is on the branch feat/x, not on main"
+}
+
+# The outputs of the plan job, as the workflow names them, from the output of its plan step.
+needs_of_plan() {  # from-run
+  local workflow="${REPO_ROOT}/.github/workflows/build-packs.yml" key value outputs='{}' job jobs
+  : > "${BATS_TEST_TMPDIR}/output"
+  FROM_RUN="$1" ENGINE=mistralrs LILBEE_DIR=lilbee GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/output" \
+    bash -e "${BATS_TEST_TMPDIR}/plan.sh"
+  while read -r key value; do
+    [[ "${value}" == *steps.plan.outputs.* ]] || continue
+    value="${value#*steps.plan.outputs.}"
+    value="${value%% *}"
+    value="$(sed -n "s/^${value}=//p" "${BATS_TEST_TMPDIR}/output")"
+    [ -n "${value}" ] || continue
+    outputs="$(jq -c --arg key "${key}" --arg value "${value}" '.[$key] = $value' <<< "${outputs}")"
+  done < <(yq -r '.jobs.plan.outputs | to_entries[] | "\(.key) \(.value)"' "${workflow}")
+  jobs="$(yq -r '.jobs.publish.needs[] | select(. != "plan")' "${workflow}")"
+  needs="$(jq -cn --argjson outputs "${outputs}" '{plan: {result: "success", outputs: $outputs}}')"
+  for job in ${jobs}; do
+    needs="$(jq -c --arg job "${job}" '.[$job] = {result: "skipped"}' <<< "${needs}")"
+  done
+}
+
+@test "the publish job of a from_run run passes the check of the build jobs" {
+  yq -r '.jobs.plan.steps[] | select(.id == "plan") | .run' "${REPO_ROOT}/.github/workflows/build-packs.yml" \
+    > "${BATS_TEST_TMPDIR}/plan.sh"
+  cd "${PACKS}"
+  : > published.txt
+  git clone -q "${LILBEE_REPO}" lilbee
+  needs_of_plan 77
+  run bash "${REPO_ROOT}/scripts/needs_ok.sh" "${needs}"
+  [ "$status" -eq 0 ]
+  # The same empty plan without from_run is still refused.
+  run bash "${REPO_ROOT}/scripts/needs_ok.sh" "$(jq -c 'del(.plan.outputs.from_run) | .plan.outputs.mistralrs = "[]"' <<< "${needs}")"
+  [ "$status" -ne 0 ]
+  grep -q "the plan gives no job a cell" <<< "${output}"
 }

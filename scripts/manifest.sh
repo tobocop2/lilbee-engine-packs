@@ -41,5 +41,17 @@ while IFS= read -r pack; do
   fi
 done < <(pack_files "${packs}")
 gh release upload "${tag}" "${manifest}" --repo "${GITHUB_REPOSITORY}"
+# Another publish may have gone live since publish.sh read the releases.
+# The jq expression is for gh, so the shell must not expand it.
+# shellcheck disable=SC2016
+live="$(gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate \
+  --jq '.[] | select(.draft != true) | .tag_name as $tag | .assets[] | "\(.name) \($tag)"')"
+clash="$(awk 'NR == FNR { want[$1] = 1; next } $1 in want' <(printf '%s\n' "${built}") <(printf '%s\n' "${live}"))"
+if [ -n "${clash}" ]; then
+  while read -r name other; do
+    echo "::error::The file ${name} went live in the release ${other} during this publish. The draft ${tag} is not published. Delete it."
+  done <<< "${clash}"
+  exit 1
+fi
 gh release edit "${tag}" --repo "${GITHUB_REPOSITORY}" --draft=false --latest=false
 echo "Published ${tag}" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"

@@ -16,7 +16,7 @@ Each release of this repository is one batch of pack archives (`.tar.gz`, or `.z
 
 Set `from_run` to the ID of an earlier `Build and publish engine packs` run, with `publish` on. No build job runs. The publish job downloads the packs of that run and takes them through the same checks. Set `engine` to select the engine.
 
-The run is refused when it did not build each selected cell, when an artifact has expired (they stay 30 days), when a pack does not have the name that the plan gives now, or when a recipe or pin file of the engine changed in lilbee since the run. The release notes name the lilbee commit that built the packs.
+Only a manual run of the default branch of this repository is taken. A run that failed or still runs is taken when each selected cell succeeded, for example after a failed publish job. The run is refused when it did not build each selected cell, when an artifact has expired (they stay 30 days), when a pack does not have the name that the plan gives now, or when a recipe or pin file of the engine changed in lilbee since the run. The release notes name the lilbee commit that built the packs.
 
 From your computer: `make publish RUN=<id> ENGINE=<engine> SUFFIX=<suffix>`.
 
@@ -32,7 +32,7 @@ This builds each unpublished cell of the engine that your computer can build, ru
 
 The tag suffix is the engine name. For a second batch of an engine on one day, give another one: `make release ENGINE=llama SUFFIX=llama-mac`.
 
-A stopped or failed run can start again: it does not build a cell that is already built in `dist/`. A failed cell publishes nothing. Do not publish while a workflow run publishes.
+A stopped or failed run can start again: it does not build a cell that is already built in `dist/`. A failed cell publishes nothing. If the upload had started, the command names the draft release that it left. Delete the draft and run the command again. A second publish of the same pack stops before it goes live.
 
 ### What each computer builds
 
@@ -42,13 +42,15 @@ A stopped or failed run can start again: it does not build a cell that is alread
 | macOS arm64 | llama Metal, mistralrs Metal, tei Metal, mlx | cmake (llama), cargo (mistralrs), rustup and Xcode (tei), zstd and the uv version of `engines/mlx.env` in lilbee (mlx) |
 | Windows x86_64 (Git Bash) | llama, mistralrs, ovms, lemonade (Windows cells) | Visual Studio with the C++ tools (llama, mistralrs, ovms), cmake (llama), the CUDA toolkit for the CUDA cell, the Vulkan SDK for the Vulkan cell, cargo (mistralrs) |
 
+No step of `make release` or `make publish` has run on Windows yet.
+
 The command checks these before the first build. Builds use a lot of disk in `.work/` and `dist/`; delete both folders when the batch is published.
 
 ### Packs from several computers
 
 1. On each computer, at the same commit of this repository, build with `make pack CELL=<id>`.
-2. Copy the archives from each `dist/<id>/` into one folder.
-3. On one computer, run `make publish DIR=<folder> SUFFIX=<suffix>`.
+2. Copy each archive from `dist/<id>/`, with its `.sha256` and `.lilbee-commit` files, into one folder.
+3. On one computer, run `make publish DIR=<folder> SUFFIX=<suffix>`. The folder holds each pack with its `.sha256` and `.lilbee-commit` files. Add `ENGINE=<engine>` to refuse a pack of another engine.
 
 ## Use a batch in lilbee
 

@@ -9,7 +9,8 @@
 # A cancelled or failed job blocks the publish: a cancelled job is not a failure to GitHub, and
 # the "failure" test of the job condition let a run publish 8 of 9 packs.
 # A job that the plan gave cells must be success, so such a job that GitHub skipped blocks the publish too.
-# A plan that gives no job a cell blocks the publish, because the run built no pack. A job that the plan gave
+# A plan that gives no job a cell blocks the publish, because the run built no pack. A from_run plan is the
+# exception: it publishes the packs of an earlier run. A job that the plan gave
 # cells and that the needs do not list blocks it too.
 
 set -euo pipefail
@@ -33,7 +34,7 @@ blocked="$(jq -r '
      | select($needs[$job] == null) | "\($job): missing, and the plan gives it cells"),
     ($builds[] | select(.value.result != "success" and (.planned or .value.result != "skipped"))
      | "\(.key): \(.value.result)\(if .planned and .value.result == "skipped" then ", and the plan gives it cells" else "" end)"),
-    (if [$builds[] | select(.planned)] == [] then "no build job: the plan gives no job a cell" else empty end)
+    (if [$builds[] | select(.planned)] == [] and $plan.from_run != "true" then "no build job: the plan gives no job a cell" else empty end)
 ' <<< "${needs}")"
 
 if [[ -n "${blocked}" ]]; then

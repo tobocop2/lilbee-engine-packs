@@ -131,7 +131,7 @@ c.whl engine-packs-1" ]
   [ "$(sed -n 's/^ik=//p' out.txt | jq length)" -eq 2 ]
   [ "$(sed -n 's/^llama=//p' out.txt)" = "[]" ]
   [ "$(sed -n 's/^any=//p' out.txt)" = true ]
-  [ "$(cut -d= -f1 out.txt | tr '\n' ' ')" = "llama mistralrs tei ik mlx ovms lemonade any " ]
+  [ "$(cut -d= -f1 out.txt | tr '\n' ' ')" = "llama mistralrs tei ik mlx ovms lemonade any from_run " ]
   yq -r '.engines.ik.cells[] | "ik_llama.cpp-0+git13cffc006b82-\(.build_number)-linux-x86_64-\(.backend).tar.gz r"' cells.yml > published.txt
   ENGINE=ik GITHUB_OUTPUT=out2.txt run bash -c "${script}"
   [ "$status" -eq 0 ]

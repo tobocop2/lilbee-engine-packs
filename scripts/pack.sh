@@ -122,4 +122,4 @@ fi
 # shellcheck disable=SC2035
 (cd "${out}" && sha256_lines *)
 # make release takes a pack as built when the lilbee commit beside it is that of LILBEE_REF.
-if [ "${LILBEE_DEV:-0}" != 1 ]; then printf '%s\n' "${commit}" > "${out}/.lilbee-commit"; fi
+if [ "${LILBEE_DEV:-0}" != 1 ]; then printf '%s\n' "${commit}" > "${out}/${archive}.lilbee-commit"; fi

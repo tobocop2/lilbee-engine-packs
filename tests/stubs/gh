@@ -12,6 +12,8 @@
 #   STUB_GH_NO_AUTH      1 makes `gh auth status` fail
 #   STUB_GH_NO_DIGEST    1 answers the view of the latest release as an old gh does, with no digest
 #   STUB_GH_PERMISSION   the answer of `gh repo view --json viewerPermission` (default ADMIN)
+#   STUB_GH_REPO_FAIL    1 makes `gh repo view` fail
+#   STUB_GH_LATEST_FAIL  1 makes the view of the latest release fail with a server error
 #   STUB_GH_RUN          a folder that describes one workflow run, for `gh api .../actions/runs/...` and
 #                        `gh run download`: run.json, jobs.json, artifacts.json, LILBEE_REF and
 #                        files/<artifact name>/
@@ -103,6 +105,7 @@ case "${1:-}" in
   auth)
     [ "${STUB_GH_NO_AUTH:-0}" != 1 ] ;;
   repo)
+    [ "${STUB_GH_REPO_FAIL:-0}" != 1 ] || { echo "gh: HTTP 502" >&2; exit 1; }
     echo "${STUB_GH_PERMISSION:-ADMIN}" ;;
   api)
     shift
@@ -122,9 +125,15 @@ case "${1:-}" in
       shift
     done
     case "${path}" in
-      */actions/runs/*/jobs) answer "${STUB_GH_RUN:?}/jobs.json" ;;
-      */actions/runs/*/artifacts) answer "${STUB_GH_RUN:?}/artifacts.json" ;;
-      */actions/runs/*) answer "${STUB_GH_RUN:?}/run.json" ;;
+      */actions/runs/*/jobs) answer "${STUB_GH_RUN:?}/jobs.json"; exit ;;
+      */actions/runs/*/artifacts) answer "${STUB_GH_RUN:?}/artifacts.json"; exit ;;
+      */actions/runs/*) answer "${STUB_GH_RUN:?}/run.json"; exit ;;
+      repos/*/*/*) ;;
+      repos/*/*)
+        echo '{"default_branch": "main"}' | jq -r "${filter}"
+        exit 0 ;;
+    esac
+    case "${path}" in
       */contents/LILBEE_REF*) cat "${STUB_GH_RUN:?}/LILBEE_REF" ;;
       *)
         [ "${STUB_GH_API_FAIL:-}" = now ] && { echo "gh: HTTP 502" >&2; exit 1; }
@@ -156,6 +165,8 @@ case "${1:-}" in
     # A view with no tag reads the latest release: the digest check of make release.
     if [ "${2:-}" = view ] && [ "${3:-}" = --repo ]; then
       [ "${STUB_GH_NO_DIGEST:-0}" != 1 ] || { echo; exit 0; }
+      [ "${STUB_GH_LATEST_FAIL:-0}" != 1 ] || { echo "gh: HTTP 502" >&2; exit 1; }
+      echo "release not found" >&2
       exit 1
     fi
     if [ -n "${STUB_GH_STATE:-}" ]; then
