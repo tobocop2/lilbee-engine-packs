@@ -3,7 +3,7 @@
 #
 #   bash scripts/published.sh > published.txt
 #
-#   lilbee_engine_tei-1.9.4-1.cpu-py3-none-manylinux_2_34_x86_64.whl engine-packs-20261118
+#   tei-1.9.4-1-linux-x86_64-cpu.tar.gz engine-packs-20261118
 #
 # One line holds the asset name and the tag of its release. The script reads every page of the
 # release list, the list that the clash check of scripts/publish.sh reads. A token with contents: read

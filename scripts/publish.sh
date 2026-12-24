@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Create the draft release of an engine-pack batch and upload its wheels. manifest.sh publishes it.
+# Create the draft release of an engine-pack batch and upload its packs. manifest.sh publishes it.
 #
-#   bash scripts/publish.sh [--dry-run] <wheel-dir> <tag-suffix> <lilbee-tag> <lilbee-commit>
+#   bash scripts/publish.sh [--dry-run] <pack-dir> <tag-suffix> <lilbee-tag> <lilbee-commit>
 #
-# The tag is engine-packs-<UTC date>[-<tag-suffix>]. The script refuses a tag that exists, a wheel
-# directory without a lilbee_engine_*.whl file (a directory that does not exist is the same case: the
-# download step makes no folder when no artifact matches), and a wheel file name that any release already ships.
-# One file name holds one wheel: the record of a later release replaces the digest of an earlier one.
-# Only lilbee_engine_*.whl files are uploaded, not the .sha256 or gfx files.
+# The tag is engine-packs-<UTC date>[-<tag-suffix>]. The script refuses a tag that exists, a pack
+# directory without an engine archive (a directory that does not exist is the same case: the
+# download step makes no folder when no artifact matches), and an archive name that any release already ships.
+# One file name holds one pack: the record of a later release replaces the digest of an earlier one.
+# Only the engine archives (scripts/pack_name.bash) are uploaded, not the .sha256 or gfx files.
 #
 # <tag-suffix> must be present and may be empty. The other three values must not be empty.
 # GITHUB_REPOSITORY (owner/name) names the repository; GH_TOKEN (contents: write) lets gh write.
@@ -16,6 +16,9 @@
 
 set -euo pipefail
 
+# shellcheck source=scripts/pack_name.bash
+source "$(dirname "${BASH_SOURCE[0]}")/pack_name.bash"
+
 dry_run=0
 if [ "${1:-}" = "--dry-run" ]; then
   dry_run=1
@@ -23,7 +26,7 @@ if [ "${1:-}" = "--dry-run" ]; then
 fi
 
 if [ "$#" -ne 4 ]; then
-  echo "::error::usage: publish.sh [--dry-run] <wheel-dir> <tag-suffix> <lilbee-tag> <lilbee-commit>" >&2
+  echo "::error::usage: publish.sh [--dry-run] <pack-dir> <tag-suffix> <lilbee-tag> <lilbee-commit>" >&2
   exit 2
 fi
 dir="$1"
@@ -37,7 +40,7 @@ refuse_empty() {
     exit 2
   fi
 }
-refuse_empty "the wheel directory" "${dir}"
+refuse_empty "the pack directory" "${dir}"
 refuse_empty "the lilbee tag" "${lilbee_tag}"
 refuse_empty "the lilbee commit" "${lilbee_commit}"
 refuse_empty "GITHUB_REPOSITORY" "${GITHUB_REPOSITORY:-}"
@@ -56,17 +59,18 @@ if draft="$(gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" --json isDraf
   fi
   exit 1
 fi
-wheels=("${dir}"/lilbee_engine_*.whl)
-[ -e "${wheels[0]}" ] || { echo "::error::No engine wheel was built."; exit 1; }
-# One file name holds one wheel: the record of a later release replaces the digest of an earlier one.
+packs=()
+while IFS= read -r pack; do packs+=("${pack}"); done < <(pack_files "${dir}")
+[ "${#packs[@]}" -gt 0 ] || { echo "::error::No engine pack was built."; exit 1; }
+# One file name holds one pack: the record of a later release replaces the digest of an earlier one.
 # Each line: the asset name, true for a draft, the tag of the release.
 # The jq expression is for gh, so the shell must not expand it.
 # shellcheck disable=SC2016
 assets="$(gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate \
   --jq '.[] | .tag_name as $tag | (.draft // false) as $draft | .assets[] | "\(.name) \($draft) \($tag)"')"
 clash=0
-for wheel in "${wheels[@]}"; do
-  name="$(basename "${wheel}")"
+for pack in "${packs[@]}"; do
+  name="$(basename "${pack}")"
   held="$(awk -v name="${name}" '$1 == name { print $2, $3; exit }' <<< "${assets}")"
   [ -n "${held}" ] || continue
   if [ "${held%% *}" = true ]; then
@@ -81,8 +85,8 @@ done
 if [ "${dry_run}" -eq 1 ]; then
   echo "dry run: no release is created"
   echo "tag: ${tag}"
-  for wheel in "${wheels[@]}"; do
-    echo "asset: $(basename "${wheel}")"
+  for pack in "${packs[@]}"; do
+    echo "asset: $(basename "${pack}")"
   done
   echo "notes: ${notes}"
   exit 0
@@ -93,7 +97,7 @@ if [ "${PRERELEASE:-false}" = "true" ]; then
   prerelease_flag=(--prerelease)
 fi
 
-gh release create "${tag}" "${wheels[@]}" --repo "${GITHUB_REPOSITORY}" --draft --latest=false \
+gh release create "${tag}" "${packs[@]}" --repo "${GITHUB_REPOSITORY}" --draft --latest=false \
   ${prerelease_flag[@]+"${prerelease_flag[@]}"} --title "${tag}" --notes "${notes}"
 echo "tag=${tag}" >> "${GITHUB_OUTPUT:-/dev/null}"
 echo "Created the draft ${tag}" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"

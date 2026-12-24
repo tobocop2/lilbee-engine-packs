@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# scripts/lilbee_ref.sh: the lilbee tag that LILBEE_REF names, and its commit.
+# scripts/lilbee_ref.sh: the lilbee tag or commit that LILBEE_REF names, and its commit.
 
 load helpers
 
@@ -10,6 +10,16 @@ setup() {
   REF_FILE="${BATS_TEST_TMPDIR}/LILBEE_REF"
   TAG_SHA="1111111111111111111111111111111111111111"
   COMMIT_SHA="2222222222222222222222222222222222222222"
+}
+
+@test "a commit is its own ref, tag and commit, with no network call" {
+  printf '%s\n' "${COMMIT_SHA}" > "${REF_FILE}"
+  run bash "${SCRIPT}" "${REF_FILE}"
+  [ "$status" -eq 0 ]
+  [ "$output" = "ref=${COMMIT_SHA}
+tag=${COMMIT_SHA}
+commit=${COMMIT_SHA}" ]
+  [ ! -s "${STUB_GIT_LOG}" ]
 }
 
 @test "a lightweight tag gives its own sha as the commit" {
@@ -79,6 +89,6 @@ ${COMMIT_SHA}	refs/tags/engine-packs-pin-9^{}"
   [[ "$(cat "${STUB_GIT_LOG}")" == *"https://example.test/fork"* ]]
 }
 
-@test "the LILBEE_REF file of this repository holds a tag name" {
+@test "the LILBEE_REF file of this repository holds a tag name or a commit" {
   [[ "$(tr -d '[:space:]' < "${REPO_ROOT}/LILBEE_REF")" =~ ^[A-Za-z0-9._-]+$ ]]
 }

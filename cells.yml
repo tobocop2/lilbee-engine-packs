@@ -2,16 +2,11 @@
 # scripts/plan.sh turns this file into the matrix of each job of build-packs.yml.
 # A cell is one row of that matrix: its keys and value types are the matrix keys of the job.
 # scripts/pack.sh passes the pins of the engine and the image to the recipe.
+# The source and version pins of the engines are in the pin files of lilbee (scripts/lilbee_pins.sh), not here.
 manylinux_image: quay.io/pypa/manylinux_2_34_x86_64@sha256:e0b7a1bdb4a0b7d519b29b301e2d3c626a33ea78e9bb5bb1590ce2d99d0ae62f
 engines:
   llama:
     pins:
-      # The source pin of lilbee (ENGINE_LLAMA_CPP_REPO and ENGINE_LLAMA_CPP_REF in its engine-versions.env); the
-      # pack refuses another source. The tag is the upstream b13614 with GET /memory, so the wheel version names b13614.
-      UPSTREAM_REPO: tobocop2/llama.cpp
-      UPSTREAM_TAG: memory-20261222-111419
-      WHEEL_VERSION: 1.13614.1
-      GO_LICENSES_VERSION: v2.0.1
       MACOSX_DEPLOYMENT_TARGET: '14.0'
     cells:
       - cell: windows-x86_64-cpu
@@ -79,8 +74,6 @@ engines:
         timeout: 350
   mistralrs:
     pins:
-      MISTRALRS_REPO: EricLBuehler/mistral.rs
-      MISTRALRS_TAG: v0.9.5
       MISTRALRS_CHAT_MODEL: HuggingFaceTB/SmolLM2-135M-Instruct
       CARGO_ABOUT_VERSION: 0.9.3
       MACOSX_DEPLOYMENT_TARGET: '14.0'
@@ -182,9 +175,6 @@ engines:
         timeout: 60
   tei:
     pins:
-      TEI_REPO: https://github.com/huggingface/text-embeddings-inference.git
-      TEI_TAG: v1.9.4
-      WHEEL_VERSION: 1.9.4
       # The toolchain of rust-toolchain.toml at the tag; the build stops when the two differ.
       RUSTC_VERSION: 1.92.0
       CUDA_VERSION: 12.8.1
@@ -261,12 +251,9 @@ engines:
         runner: macos-15
         platform: macosx_14_0_arm64
         timeout: 90
-  # The ik_llama.cpp server has no release assets: each cell builds the commit named here.
-  # A test in the lilbee repository holds UPSTREAM_COMMIT equal to the commit that the lilbee adapter pins.
+  # The ik_llama.cpp server has no release assets: each cell builds the commit of engines/ik.env in lilbee.
   ik:
     pins:
-      UPSTREAM_REPO: ikawrakow/ik_llama.cpp
-      UPSTREAM_COMMIT: acb18b1da8df7cbaf76203da4d7a28c0574883e7
       PLATFORM: manylinux_2_34_x86_64
     cells:
       - cell: linux-x86_64-cpu
@@ -277,11 +264,8 @@ engines:
         build_number: 3
         backend: cuda
         license: MIT AND LicenseRef-NVIDIA-CUDA-EULA
-  # The other pins of the mlx pack are in engines/mlx.env of the lilbee tree. WHEEL_VERSION is its MLX_LM_VERSION;
-  # scripts/pack.sh stops when the recipe writes a wheel of another version.
+  # The pins of the mlx pack are in engines/mlx.env of the lilbee tree.
   mlx:
-    pins:
-      WHEEL_VERSION: 0.32.2
     cells:
       - cell: macos-arm64-metal
         build_number: 3
@@ -290,13 +274,10 @@ engines:
         platform: macosx_14_0_arm64
         license: MIT
         timeout: 45
-  # The other pins of the ovms pack are in engines/ovms.env of the lilbee tree. WHEEL_VERSION is its OVMS_VERSION and
-  # platform its OVMS_PLATFORM; scripts/pack.sh stops when the recipe writes a wheel of another name.
+  # The pins of the ovms pack are in engines/ovms.env of the lilbee tree; platform is its OVMS_PLATFORM.
   # The Windows archive holds no ffmpeg library; the repack of the lilbee tree stops at one. The Windows cell needs
   # the full Visual Studio of windows-2022 for its runtime files.
   ovms:
-    pins:
-      WHEEL_VERSION: 2026.4.1
     cells:
       - cell: linux-x86_64-openvino
         build_number: 1

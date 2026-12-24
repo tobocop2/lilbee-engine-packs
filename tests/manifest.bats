@@ -4,8 +4,8 @@
 
 load helpers
 
-ONE="lilbee_engine_tei-1-1.cpu-py3-none-win_amd64.whl"
-TWO="lilbee_engine_tei-1-1.cuda_sm80-py3-none-manylinux_2_34_x86_64.whl"
+ONE="tei-1.0-1-windows-x86_64-cpu.zip"
+TWO="tei-1.0-1-linux-x86_64-cuda-sm80.tar.gz"
 
 setup() {
   use_stubs gh
@@ -54,7 +54,7 @@ manifest() {
 @test "a draft that lacks a pack of the folder, or holds one more, is not published" {
   export STUB_GH_ALLOW_WRITE=1
   local held
-  for held in "${ONE}" "${ONE} ${TWO} lilbee_engine_tei-1-2.cpu-py3-none-win_amd64.whl"; do
+  for held in "${ONE}" "${ONE} ${TWO} tei-1.0-2-windows-x86_64-cpu.zip"; do
     # shellcheck disable=SC2086
     printf '%s\n' ${held} > "${STUB_GH_ASSETS}"
     manifest

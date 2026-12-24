@@ -1,15 +1,16 @@
 name: Build and publish engine packs
 
-# Builds the engine wheels (llama.cpp, mistral.rs, text-embeddings-inference, ik_llama.cpp, mlx, OpenVINO Model Server) from the lilbee
-# tree at the lilbee tag in LILBEE_REF, keeps each wheel as a run artifact, and publishes one
+# Builds the engine packs (llama.cpp, mistral.rs, text-embeddings-inference, ik_llama.cpp, mlx, OpenVINO Model Server) from the lilbee
+# tree at the lilbee tag or commit in LILBEE_REF, keeps each pack as a run artifact, and publishes one
 # release of this repository for the batch. The release uses the GITHUB_TOKEN of this repository.
-# Raise the pin by editing LILBEE_REF to a new lilbee tag. The plan job fails when the tag is missing.
-# A tag that exists, or a wheel name that any release ships, stops the run. The publish job creates the release
+# Raise the pin by editing LILBEE_REF. The plan job fails when the tag or commit is missing.
+# The source and version pins of the engines are in the pin files of that lilbee tree.
+# A tag that exists, or an archive name that any release ships, stops the run. The publish job creates the release
 # as a draft, adds engine-manifest.json and then publishes it.
 # The matrix of each job comes from cells.yml through scripts/plan.sh. Edit a cell or a build number there.
-# The plan drops each cell whose wheel a release ships, so "all" builds only the cells that are not published.
+# The plan drops each cell whose archive a release ships, so "all" builds only the cells that are not published.
 # lilbee's own install checks gate the run: the plan screens the licence that each cell declares, and the
-# publish job checks each wheel before the release. Both run tools/check_pack_licences.py of the lilbee tag.
+# publish job checks each pack before the release. Both run tools/check_pack_licences.py of the lilbee tag.
 on:
   workflow_dispatch:
     inputs:
@@ -58,23 +59,24 @@ jobs:
       - uses: actions/checkout@v7
       - id: pin
         run: bash scripts/lilbee_ref.sh >> "$GITHUB_OUTPUT"
-      - name: List the published wheels
+      - name: List the published packs
         run: bash scripts/published.sh > published.txt
-      # Each job reads its matrix from cells.yml through scripts/plan.sh. An engine that the run does not select gets [].
-      - id: plan
-        env:
-          ENGINE: ${{ inputs.engine }}
-        run: |
-          set -euo pipefail
-          bash scripts/plan.sh "${ENGINE}" "" cells.yml published.txt > plan.json
-          jq -r 'to_entries[] | "\(.key)=\(.value | tojson)"' plan.json >> "$GITHUB_OUTPUT"
-          echo "any=$(jq 'any(.[]; length > 0)' plan.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         with:
           repository: tobocop2/lilbee
           ref: ${{ steps.pin.outputs.ref }}
           path: lilbee
           persist-credentials: false
+      # Each job reads its matrix from cells.yml through scripts/plan.sh. An engine that the run does not select gets [].
+      - id: plan
+        env:
+          ENGINE: ${{ inputs.engine }}
+          LILBEE_DIR: lilbee
+        run: |
+          set -euo pipefail
+          bash scripts/plan.sh "${ENGINE}" "" cells.yml published.txt > plan.json
+          jq -r 'to_entries[] | "\(.key)=\(.value | tojson)"' plan.json >> "$GITHUB_OUTPUT"
+          echo "any=$(jq 'any(.[]; length > 0)' plan.json)" >> "$GITHUB_OUTPUT"
       - uses: astral-sh/setup-uv@v7
       # A cell whose declared licence lilbee would refuse fails the run before any build starts.
       - name: Screen the licence of each planned cell
@@ -111,7 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           # The ROCm packages and the build need more disk than the runner image leaves free.
-          # This runs before setup-go and setup-python, so the later tool installs survive it.
+          # This runs before setup-python, so the later tool installs survive it.
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache
           df -h / | tail -1
 
@@ -121,17 +123,6 @@ jobs:
           set -euo pipefail
           # The runner disk is small; the build and the toolkit need several GB.
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android
-
-      - name: Read the Go version
-        id: go
-        run: |
-          set -euo pipefail
-          sed -n 's/^ENGINE_GO_VERSION=/version=/p' lilbee/engine-versions.env >> "$GITHUB_OUTPUT"
-
-      - uses: actions/setup-go@v7
-        with:
-          go-version: ${{ steps.go.outputs.version }}
-          cache: false
 
       - uses: actions/setup-python@v7
         with:
@@ -218,7 +209,7 @@ jobs:
         if: startsWith(matrix.backend, 'cuda-')
         run: |
           set -euo pipefail
-          # The CUDA archive, its five libraries, the unpacked tree and the wheel need several GB.
+          # The CUDA archive, its five libraries, the unpacked tree and the pack need several GB.
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android
           df -h / | tail -1
 
@@ -458,11 +449,11 @@ jobs:
           path: lilbee
           persist-credentials: false
       - uses: astral-sh/setup-uv@v7
-      # The release ships only wheels that lilbee engine install accepts. A refusal stops the job before any write.
-      - name: Check each wheel as lilbee engine install does
-        run: uv run --project lilbee --locked --no-dev python lilbee/tools/check_pack_licences.py wheels packs
+      # The release ships only packs that lilbee engine install accepts. A refusal stops the job before any write.
+      - name: Check each pack as lilbee engine install does
+        run: uv run --project lilbee --locked --no-dev python lilbee/tools/check_pack_licences.py archives packs
 
-      - name: Create the release and upload the wheels
+      - name: Create the release and upload the packs
         id: release
         run: bash scripts/publish.sh packs "${SUFFIX}" "${LILBEE_TAG}" "${LILBEE_COMMIT}"
         env:
