@@ -250,6 +250,20 @@ built_at() {  # commit
   [ -f "packs/${CPU}" ]
 }
 
+@test "the from_run step keeps the tag of LILBEE_REF when the packs name its commit" {
+  workflow="${REPO_ROOT}/.github/workflows/build-packs.yml"
+  yq -r '.jobs.publish.steps[] | select(.id == "earlier") | .run' "${workflow}" > "${BATS_TEST_TMPDIR}/step.sh"
+  git -C "${LILBEE_REPO}" tag pin-1
+  echo pin-1 > "${STUB_GH_RUN}/LILBEE_REF"
+  built_at "${COMMIT}"
+  git clone -q "${LILBEE_REPO}" "${PACKS}/lilbee"
+  cd "${PACKS}"
+  FROM_RUN=77 ENGINE=mistralrs LILBEE_COMMIT="${COMMIT}" GITHUB_REPOSITORY=tobocop2/lilbee-engine-packs \
+    GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/output" run bash "${BATS_TEST_TMPDIR}/step.sh"
+  [ "$status" -eq 0 ]
+  [ "$(cat "${BATS_TEST_TMPDIR}/output")" = "tag=pin-1"$'\n'"commit=${COMMIT}" ]
+}
+
 @test "a run that cannot be read is refused" {
   mv "${STUB_GH_RUN}/run.json" "${STUB_GH_RUN}/run.gone"
   publish_run
