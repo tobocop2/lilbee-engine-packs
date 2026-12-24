@@ -5,7 +5,7 @@ Each release of this repository is one batch of pack archives (`.tar.gz`, or `.z
 
 ## Build a batch
 
-1. Set `LILBEE_REF` to a tag or a commit of `tobocop2/lilbee`. The build uses `tools/wheel-build`, the pack tooling and the engine pin files at that ref. A tag keeps its commit reachable. The run fails if the ref does not exist. The optional input `lilbee_ref` takes the place of the file for one run.
+1. Set `LILBEE_REF` to a tag or a commit of `tobocop2/lilbee`. The build uses `tools/wheel-build`, the pack tooling and the engine pin files at that ref. A tag keeps its commit reachable. The run fails if the ref does not exist. The optional input `lilbee_ref` takes the place of the file for one run. `make` reads the same value from `LILBEE_REF_INPUT`.
 2. Run the `Build and publish engine packs` workflow. Pick an engine and give the batch a `tag_suffix` that no earlier tag has. The choice `all` selects every engine of `cells.yml`.
 3. The plan skips each cell whose archive a release already ships, so a run builds only the new cells. To build a published cell again, raise its build number in `cells.yml`.
 4. The plan screens the licence that each cell declares with lilbee's own install check. If lilbee would refuse a cell, the run fails before any build starts.
@@ -26,9 +26,11 @@ gh workflow run build-packs.yml --repo tobocop2/lilbee-engine-packs -f engine=te
 
 Set `from_run` to the ID of an earlier `Build and publish engine packs` run, with `publish` on. No build job runs. The publish job downloads the packs of that run and takes them through the same checks. Set `engine` to select the engine.
 
-Only a manual run of the default branch of this repository is taken. A run that failed or still runs is taken when each selected cell succeeded, for example after a failed publish job. The run is refused when it did not build each selected cell, when an artifact has expired (they stay 30 days), when a pack does not have the name that the plan gives now, or when a recipe or pin file of the engine changed in lilbee since the run. The release notes name the lilbee commit that built the packs.
+Only a manual run of the default branch of this repository is taken. A run that failed or still runs is taken when each selected cell succeeded, for example after a failed publish job. The run is refused when it did not build each selected cell, when an artifact has expired (they stay 30 days), when a pack does not have the name that the plan gives now, or when a recipe or pin file of the engine differs between the lilbee commit that built the packs and the ref of this publish. The release notes name the lilbee commit that built the packs.
 
-From your computer: `make publish RUN=<id> ENGINE=<engine> SUFFIX=<suffix>`.
+Give the publish the same `lilbee_ref` as the run. The ref of a publish is `lilbee_ref`, else `LILBEE_REF`. Each build that lilbee starts has a `lilbee_ref`, so its publish needs the same one.
+
+From your computer: `make publish RUN=<id> ENGINE=<engine> SUFFIX=<suffix> LILBEE_REF_INPUT=<lilbee_ref of the run>`. If the run had no `lilbee_ref`, leave `LILBEE_REF_INPUT` out.
 
 ## Build and publish without GitHub Actions
 

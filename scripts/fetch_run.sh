@@ -3,7 +3,7 @@
 #
 #   bash scripts/fetch_run.sh <run-id> <engine> <lilbee-dir> <lilbee-commit> <out-dir>
 #
-# <lilbee-dir> is the tree of LILBEE_REF and <lilbee-commit> its commit. The packs go to <out-dir>.
+# <lilbee-dir> is the lilbee tree of this publish (the input lilbee_ref, else LILBEE_REF) and <lilbee-commit> its commit. The packs go to <out-dir>.
 # Prints the lilbee tag and commit that built them, as "tag=" and "commit=" lines, on stdout.
 # The selected cells are those that the plan of <engine> gives now. The script refuses:
 #   - a run of another workflow;
@@ -11,7 +11,7 @@
 #   - a selected cell that the run did not build, or whose artifact has expired or is missing;
 #   - a pack whose name is not the one that the plan gives now (source version, build number);
 #   - packs that name more than one lilbee commit, or a .lilbee-commit file that holds no commit;
-#   - a recipe or pin file of the engine that differs between the lilbee commit of the run and of LILBEE_REF.
+#   - a recipe or pin file of the engine that differs between the lilbee commit of the run and of this publish.
 # The lilbee commit of the run is the one that the .lilbee-commit file of each pack names. A pack
 # with no such file has the commit of LILBEE_REF at the commit of the run.
 # GITHUB_REPOSITORY (owner/name) names the repository; GH_TOKEN (actions: read) lets gh read the run.
@@ -36,6 +36,11 @@ workflow=".github/workflows/build-packs.yml"
 refuse() {  # message
   echo "::error::$1" >&2
   exit 1
+}
+
+# How a person gives this publish the lilbee commit of the run.
+same_ref() {  # commit
+  echo "Give this publish the lilbee_ref of the run, $1 (with make publish: LILBEE_REF_INPUT=$1)."
 }
 
 # The git pathspecs of the recipe and pin files of an engine, in a lilbee tree. A file of tools/wheel-build
@@ -117,8 +122,16 @@ while read -r id artifact archive <&3; do
   mkdir "${work}/${artifact}"
   gh run download "${run}" --repo "${repo}" --name "${artifact}" --dir "${work}/${artifact}"
   packs="$(pack_files "${work}/${artifact}" | sed 's|.*/||')"
-  [ "${packs}" = "${archive}" ] \
-    || refuse "the run ${run} built ${packs:-no pack} for ${id}, and the plan now names ${archive}."
+  if [ "${packs}" != "${archive}" ]; then
+    built="${file_commit}"
+    [ ! -f "${work}/${artifact}/${packs}.lilbee-commit" ] \
+      || built="$(tr -d '[:space:]' < "${work}/${artifact}/${packs}.lilbee-commit")"
+    note=""
+    if [[ "${built}" =~ ^[0-9a-f]{40}$ ]] && [ "${built}" != "${current}" ]; then
+      note=" $(same_ref "${built}")"
+    fi
+    refuse "the run ${run} built ${packs:-no pack} for ${id}, and the plan now names ${archive}.${note}"
+  fi
   commit="${file_commit}"
   if [ -f "${work}/${artifact}/${archive}.lilbee-commit" ]; then
     commit="$(tr -d '[:space:]' < "${work}/${artifact}/${archive}.lilbee-commit")"
@@ -139,7 +152,7 @@ if [ "${built_commit}" != "${current}" ]; then
     paths=()
     while IFS= read -r path; do paths+=("${path}"); done < <(recipe_paths "${name}")
     changed="$(git -C "${lilbee}" diff --name-only "${built_commit}" "${current}" -- "${paths[@]}")"
-    [ -z "${changed}" ] || refuse "the ${name} recipe or pins differ between the lilbee commit ${built_commit} of the run and ${current} of LILBEE_REF: $(echo "${changed}" | tr '\n' ' ')"
+    [ -z "${changed}" ] || refuse "the ${name} recipe or pins differ between the lilbee commit ${built_commit} of the run and ${current}, which this publish uses: $(echo "${changed}" | tr '\n' ' '). $(same_ref "${built_commit}")"
   done 3< <(cut -d' ' -f2 "${work}/rows.txt" | sort -u)
 fi
 

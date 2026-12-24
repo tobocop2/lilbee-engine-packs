@@ -24,7 +24,9 @@ repo="${LILBEE_REPO:-https://github.com/tobocop2/lilbee}"
 
 if [ -n "${LILBEE_REF_INPUT:-}" ]; then
   source="the input lilbee_ref"
-  ref="$(tr -d '[:space:]' <<< "${LILBEE_REF_INPUT}")"
+  # White space around the value is dropped; white space inside it fails the name check.
+  ref="${LILBEE_REF_INPUT#"${LILBEE_REF_INPUT%%[![:space:]]*}"}"
+  ref="${ref%"${ref##*[![:space:]]}"}"
 else
   source="${file}"
   ref="$(tr -d '[:space:]' < "${file}")"

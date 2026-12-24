@@ -126,6 +126,15 @@ next_commit() {  # file
   sed -i.bak 's/cell: mistralrs-mac, build_number: 1/cell: mistralrs-mac, build_number: 2/' "${PACKS}/cells.yml"
   publish_run
   refused "the plan now names mistral.rs-0.9.5-2-macos-arm64-metal.tar.gz"
+  [[ "$output" != *"LILBEE_REF_INPUT"* ]]
+}
+
+@test "a pack of another lilbee commit with another name is refused with the lilbee_ref to give" {
+  other_commit docs/readme.md
+  built_at "${OTHER}"
+  sed -i.bak 's/cell: mistralrs-mac, build_number: 1/cell: mistralrs-mac, build_number: 2/' "${PACKS}/cells.yml"
+  publish_run
+  refused "Give this publish the lilbee_ref of the run, ${OTHER} (with make publish: LILBEE_REF_INPUT=${OTHER})."
 }
 
 # A new commit of lilbee that changes one file. LILBEE_REF keeps the first commit.
@@ -156,6 +165,7 @@ built_at() {  # commit
   built_at "${OTHER}"
   publish_run
   refused "the mistralrs recipe or pins differ"
+  [[ "$output" == *"Give this publish the lilbee_ref of the run, ${OTHER} (with make publish: LILBEE_REF_INPUT=${OTHER})."* ]]
 }
 
 @test "packs of two lilbee commits are refused" {
@@ -262,6 +272,21 @@ built_at() {  # commit
     GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/output" run bash "${BATS_TEST_TMPDIR}/step.sh"
   [ "$status" -eq 0 ]
   [ "$(cat "${BATS_TEST_TMPDIR}/output")" = "tag=pin-1"$'\n'"commit=${COMMIT}" ]
+}
+
+@test "the from_run step gives the commit of the packs as the tag when LILBEE_REF names another" {
+  workflow="${REPO_ROOT}/.github/workflows/build-packs.yml"
+  yq -r '.jobs.publish.steps[] | select(.id == "earlier") | .run' "${workflow}" > "${BATS_TEST_TMPDIR}/step.sh"
+  git -C "${LILBEE_REPO}" tag pin-1
+  echo pin-1 > "${STUB_GH_RUN}/LILBEE_REF"
+  other_commit docs/readme.md
+  built_at "${OTHER}"
+  git clone -q "${LILBEE_REPO}" "${PACKS}/lilbee"
+  cd "${PACKS}"
+  FROM_RUN=77 ENGINE=mistralrs LILBEE_COMMIT="${OTHER}" GITHUB_REPOSITORY=tobocop2/lilbee-engine-packs \
+    GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/output" run bash "${BATS_TEST_TMPDIR}/step.sh"
+  [ "$status" -eq 0 ]
+  [ "$(cat "${BATS_TEST_TMPDIR}/output")" = "tag=${OTHER}"$'\n'"commit=${OTHER}" ]
 }
 
 @test "a run that cannot be read is refused" {

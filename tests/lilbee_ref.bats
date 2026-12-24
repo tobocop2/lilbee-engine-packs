@@ -118,6 +118,17 @@ ${COMMIT_SHA}	refs/tags/engine-packs-pin-9^{}"
   [ ! -s "${STUB_GIT_LOG}" ]
 }
 
+@test "an input lilbee_ref with white space inside it is refused" {
+  printf '%s\n' "${COMMIT_SHA}" > "${REF_FILE}"
+  local value
+  for value in 'v0 1' $'11111111111111111111\n11111111111111111111' $'engine-packs\tpin-9'; do
+    LILBEE_REF_INPUT="${value}" run bash "${SCRIPT}" "${REF_FILE}"
+    [ "$status" -eq 1 ]
+    [ "$output" = "lilbee_ref: the input lilbee_ref must hold one lilbee tag name or commit" ]
+  done
+  [ ! -s "${STUB_GIT_LOG}" ]
+}
+
 @test "an input lilbee_ref that names no tag fails and names the input" {
   printf '%s\n' "${COMMIT_SHA}" > "${REF_FILE}"
   export STUB_GIT_RC=2
