@@ -10,7 +10,7 @@ setup() {
   PACKS="${BATS_TEST_TMPDIR}/packs"
   mkdir -p "${PACKS}/scripts"
   cp "${REPO_ROOT}/scripts/pack.sh" "${REPO_ROOT}/scripts/lilbee_ref.sh" "${REPO_ROOT}/scripts/pack_name.bash" \
-    "${REPO_ROOT}/scripts/lilbee_pins.sh" "${PACKS}/scripts/"
+    "${REPO_ROOT}/scripts/lilbee_pins.sh" "${REPO_ROOT}/scripts/host.bash" "${PACKS}/scripts/"
   SCRIPT="${PACKS}/scripts/pack.sh"
   echo pin-9 > "${PACKS}/LILBEE_REF"
   cat > "${PACKS}/cells.yml" <<'YML'
@@ -40,15 +40,15 @@ YML
   stand_in_pins "${LILBEE_REPO}"
   # Each stand-in recipe writes its variables, and the archive that the recipe of its engine names from them.
   local recipe names
-  names="$(cat <<'SH'
+  # read, not $(cat): bash 3.2 cannot parse a case inside a command substitution.
+  IFS= read -r -d '' names <<'SH' || true
 case "${PLATFORM}" in
   manylinux_*) system=linux-x86_64; ext=tar.gz ;;
   macosx_*) system=macos-arm64; ext=tar.gz ;;
   win_amd64) system=windows-x86_64; ext=zip ;;
 esac
 SH
-)"
-  recipe="$(cat <<'SH'
+  IFS= read -r -d '' recipe <<'SH' || true
 env > "${OUT}/env.txt"; pwd > "${OUT}/pwd.txt"; umask > "${OUT}/umask.txt"
 if [ -n "${MISTRALRS_TAG:-}" ]; then engine=mistral.rs; version="${MISTRALRS_TAG#v}"
 elif [ -n "${UPSTREAM_COMMIT:-}" ]; then engine=ik_llama.cpp; version="0+git${UPSTREAM_COMMIT:0:12}"
@@ -57,7 +57,6 @@ else engine=llama.cpp; version="${PACK_VERSION}"; fi
 : > "${OUT}/${engine}-${version}-${BUILD_NUMBER}-${system}-${BACKEND}.${ext}"
 [ ! -e fail ]
 SH
-)"
   local engine
   for engine in mistralrs ik tei; do
     printf '%s\n' "${names}" "${recipe}" > "${LILBEE_REPO}/tools/wheel-build/pack_${engine}.sh"
@@ -134,6 +133,15 @@ value() {  # key
   RUST_FEATURES=leaked run bash "${SCRIPT}" mistralrs-linux
   [ "$status" -eq 0 ]
   grep -qx 'RUST_FEATURES=' "${PACKS}/dist/mistralrs-linux/env.txt"
+}
+
+@test "the recipe receives the RUNNER_OS that a GitHub runner sets" {
+  run bash "${SCRIPT}" mistralrs-linux
+  [ "$(value RUNNER_OS)" = Linux ]
+  mv "${PACKS}/dist" "${PACKS}/kept"
+  STUB_UNAME_S=Darwin STUB_UNAME_M=arm64 OUT_DIR="${PACKS}/dist/mistralrs-mac" run bash "${SCRIPT}" mistralrs-mac
+  [ "$status" -eq 0 ]
+  [ "$(OUT_DIR="${PACKS}/dist/mistralrs-mac" value RUNNER_OS)" = macOS ]
 }
 
 @test "the runner and the timeout are not passed" {

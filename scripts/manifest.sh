@@ -10,6 +10,8 @@ set -euo pipefail
 
 # shellcheck source=scripts/pack_name.bash
 source "$(dirname "${BASH_SOURCE[0]}")/pack_name.bash"
+# shellcheck source=scripts/host.bash
+source "$(dirname "${BASH_SOURCE[0]}")/host.bash"
 
 if [ "$#" -ne 3 ] || [ -z "$1" ] || [ -z "$2" ] || [ -z "$3" ]; then
   echo "::error::usage: manifest.sh <lilbee-dir> <pack-dir> <tag>" >&2
@@ -32,12 +34,24 @@ if [ "${built}" != "$(cut -d' ' -f1 <<< "${drafted}" | sort)" ]; then
 fi
 # Each asset has the digest of its local file.
 while IFS= read -r pack; do
-  sum="$(sha256sum "${pack}")"
+  sum="$(sha256_lines "${pack}")"
   if ! grep -qxF "${pack##*/} sha256:${sum%% *}" <<< "${drafted}"; then
     echo "::error::The draft ${tag} holds another digest for ${pack##*/}. It is not published."
     exit 1
   fi
 done < <(pack_files "${packs}")
 gh release upload "${tag}" "${manifest}" --repo "${GITHUB_REPOSITORY}"
+# Another publish may have gone live since publish.sh read the releases.
+# The jq expression is for gh, so the shell must not expand it.
+# shellcheck disable=SC2016
+live="$(gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate \
+  --jq '.[] | select(.draft != true) | .tag_name as $tag | .assets[] | "\(.name) \($tag)"')"
+clash="$(awk 'NR == FNR { want[$1] = 1; next } $1 in want' <(printf '%s\n' "${built}") <(printf '%s\n' "${live}"))"
+if [ -n "${clash}" ]; then
+  while read -r name other; do
+    echo "::error::The file ${name} went live in the release ${other} during this publish. The draft ${tag} is not published. Delete it."
+  done <<< "${clash}"
+  exit 1
+fi
 gh release edit "${tag}" --repo "${GITHUB_REPOSITORY}" --draft=false --latest=false
 echo "Published ${tag}" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
