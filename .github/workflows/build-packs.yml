@@ -44,10 +44,6 @@ on:
 permissions:
   contents: read
 
-# scripts/lilbee_ref.sh reads it, in each job that reads LILBEE_REF.
-env:
-  LILBEE_REF_INPUT: ${{ inputs.lilbee_ref }}
-
 jobs:
   # Each build job runs when the plan gives it cells. The plan is the one switch: "all" selects every engine
   # of cells.yml, a name selects one engine, and a published cell is dropped.
@@ -74,6 +70,8 @@ jobs:
       - uses: actions/checkout@v7
       - id: pin
         run: bash scripts/lilbee_ref.sh >> "$GITHUB_OUTPUT"
+        env:
+          LILBEE_REF_INPUT: ${{ inputs.lilbee_ref }}
       - name: List the published packs
         run: bash scripts/published.sh > published.txt
       - uses: actions/checkout@v7
@@ -179,6 +177,8 @@ jobs:
 
       - name: Build and check the pack
         run: bash scripts/pack.sh "${CELL}"
+        env:
+          LILBEE_REF_INPUT: ${{ inputs.lilbee_ref }}
 
       - uses: actions/upload-artifact@v7
         with:
@@ -234,6 +234,8 @@ jobs:
 
       - name: Build and check the pack
         run: bash scripts/pack.sh "${CELL}"
+        env:
+          LILBEE_REF_INPUT: ${{ inputs.lilbee_ref }}
 
       - uses: actions/upload-artifact@v7
         with:
@@ -289,6 +291,8 @@ jobs:
 
       - name: Build and check the pack
         run: bash scripts/pack.sh "${CELL}"
+        env:
+          LILBEE_REF_INPUT: ${{ inputs.lilbee_ref }}
 
       - uses: actions/upload-artifact@v7
         with:
@@ -334,6 +338,8 @@ jobs:
 
       - name: Build and check the pack
         run: bash scripts/pack.sh "${CELL}"
+        env:
+          LILBEE_REF_INPUT: ${{ inputs.lilbee_ref }}
 
       - uses: actions/upload-artifact@v7
         with:
@@ -373,6 +379,8 @@ jobs:
 
       - name: Build and check the pack
         run: bash scripts/pack.sh "${CELL}"
+        env:
+          LILBEE_REF_INPUT: ${{ inputs.lilbee_ref }}
 
       - uses: actions/upload-artifact@v7
         with:
@@ -420,6 +428,8 @@ jobs:
 
       - name: Build and check the pack
         run: bash scripts/pack.sh "${CELL}"
+        env:
+          LILBEE_REF_INPUT: ${{ inputs.lilbee_ref }}
 
       - uses: actions/upload-artifact@v7
         with:
@@ -467,6 +477,8 @@ jobs:
 
       - name: Build and check the pack
         run: bash scripts/pack.sh "${CELL}"
+        env:
+          LILBEE_REF_INPUT: ${{ inputs.lilbee_ref }}
 
       - uses: actions/upload-artifact@v7
         with:

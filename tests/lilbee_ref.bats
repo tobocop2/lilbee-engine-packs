@@ -126,9 +126,10 @@ ${COMMIT_SHA}	refs/tags/engine-packs-pin-9^{}"
   [[ "$output" == *"engine-packs-pin-99 named in the input lilbee_ref does not exist"* ]]
 }
 
-@test "the workflow has the input lilbee_ref, empty by default, and every job reads it" {
-  local workflow="${REPO_ROOT}/.github/workflows/build-packs.yml"
+@test "the workflow has the input lilbee_ref, empty by default, and each step that reads LILBEE_REF gets it" {
+  local workflow="${REPO_ROOT}/.github/workflows/build-packs.yml" readers
   [ "$(yq -r '.on.workflow_dispatch.inputs.lilbee_ref | .type + " [" + .default + "]"' "${workflow}")" = 'string []' ]
-  [ "$(yq -r '.env.LILBEE_REF_INPUT' "${workflow}")" = '${{ inputs.lilbee_ref }}' ]
-  [ "$(yq -r '[.jobs[] | .env.LILBEE_REF_INPUT // "", .steps[].env.LILBEE_REF_INPUT // ""] | join("")' "${workflow}")" = "" ]
+  readers='[.jobs[].steps[] | select((.run // "") | test("scripts/(pack|lilbee_ref)\\.sh"))]'
+  [ "$(yq -r "${readers} | length" "${workflow}")" -eq 8 ]
+  [ "$(yq -r "${readers} | map(.env.LILBEE_REF_INPUT // \"none\") | unique | .[]" "${workflow}")" = '${{ inputs.lilbee_ref }}' ]
 }

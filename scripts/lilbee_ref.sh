@@ -7,7 +7,8 @@
 #   tag=<tag>
 #   commit=<40-hex commit of the tag>
 #
-# LILBEE_REF_INPUT, when it is set and not empty, takes the place of the file.
+# LILBEE_REF_INPUT, when it is set and not empty, takes the place of the file. The workflow sets it
+# from its input lilbee_ref.
 #
 # The file holds one tag name or one 40-hex commit. A commit is its own ref, tag and commit, with no
 # network call. The script fails when the name is not a tag name,
