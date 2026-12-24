@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# make publish: publish a batch of packs from this computer, with the lilbee tree of LILBEE_REF.
+# make publish: publish a batch of packs from this computer, with the lilbee tree of LILBEE_REF, or of
+# LILBEE_REF_INPUT when it is set.
 #
 #   bash scripts/local_publish.sh <pack-dir> <tag-suffix>
 #   RUN=<run-id> ENGINE=<engine> bash scripts/local_publish.sh "" <tag-suffix>

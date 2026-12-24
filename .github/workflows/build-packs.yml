@@ -1,9 +1,9 @@
 name: Build and publish engine packs
 
 # Builds the engine packs (llama.cpp, mistral.rs, text-embeddings-inference, ik_llama.cpp, mlx, OpenVINO Model Server, Lemonade) from the lilbee
-# tree at the lilbee tag or commit in LILBEE_REF, keeps each pack as a run artifact, and publishes one
+# tree at the lilbee tag or commit in LILBEE_REF, or in the input lilbee_ref, keeps each pack as a run artifact, and publishes one
 # release of this repository for the batch. The release uses the GITHUB_TOKEN of this repository.
-# Raise the pin by editing LILBEE_REF. The plan job fails when the tag or commit is missing.
+# Raise the pin by editing LILBEE_REF. The input lilbee_ref names another one for one run. The plan job fails when the tag or commit is missing.
 # The source and version pins of the engines are in the pin files of that lilbee tree.
 # A tag that exists, or an archive name that any release ships, stops the run. The publish job creates the release
 # as a draft, adds engine-manifest.json and then publishes it.
@@ -20,6 +20,10 @@ on:
         type: choice
         options: [all, llama, mistralrs, tei, ik, mlx, ovms, lemonade]
         default: all
+      lilbee_ref:
+        description: Optional lilbee tag or commit to build from. Empty takes the file LILBEE_REF.
+        type: string
+        default: ""
       tag_suffix:
         description: Optional text after the date in the release tag, such as tei or llama-gpu.
         type: string
@@ -66,6 +70,8 @@ jobs:
       - uses: actions/checkout@v7
       - id: pin
         run: bash scripts/lilbee_ref.sh >> "$GITHUB_OUTPUT"
+        env:
+          LILBEE_REF_INPUT: ${{ inputs.lilbee_ref }}
       - name: List the published packs
         run: bash scripts/published.sh > published.txt
       - uses: actions/checkout@v7
@@ -171,6 +177,8 @@ jobs:
 
       - name: Build and check the pack
         run: bash scripts/pack.sh "${CELL}"
+        env:
+          LILBEE_REF_INPUT: ${{ inputs.lilbee_ref }}
 
       - uses: actions/upload-artifact@v7
         with:
@@ -226,6 +234,8 @@ jobs:
 
       - name: Build and check the pack
         run: bash scripts/pack.sh "${CELL}"
+        env:
+          LILBEE_REF_INPUT: ${{ inputs.lilbee_ref }}
 
       - uses: actions/upload-artifact@v7
         with:
@@ -281,6 +291,8 @@ jobs:
 
       - name: Build and check the pack
         run: bash scripts/pack.sh "${CELL}"
+        env:
+          LILBEE_REF_INPUT: ${{ inputs.lilbee_ref }}
 
       - uses: actions/upload-artifact@v7
         with:
@@ -326,6 +338,8 @@ jobs:
 
       - name: Build and check the pack
         run: bash scripts/pack.sh "${CELL}"
+        env:
+          LILBEE_REF_INPUT: ${{ inputs.lilbee_ref }}
 
       - uses: actions/upload-artifact@v7
         with:
@@ -365,6 +379,8 @@ jobs:
 
       - name: Build and check the pack
         run: bash scripts/pack.sh "${CELL}"
+        env:
+          LILBEE_REF_INPUT: ${{ inputs.lilbee_ref }}
 
       - uses: actions/upload-artifact@v7
         with:
@@ -412,6 +428,8 @@ jobs:
 
       - name: Build and check the pack
         run: bash scripts/pack.sh "${CELL}"
+        env:
+          LILBEE_REF_INPUT: ${{ inputs.lilbee_ref }}
 
       - uses: actions/upload-artifact@v7
         with:
@@ -459,6 +477,8 @@ jobs:
 
       - name: Build and check the pack
         run: bash scripts/pack.sh "${CELL}"
+        env:
+          LILBEE_REF_INPUT: ${{ inputs.lilbee_ref }}
 
       - uses: actions/upload-artifact@v7
         with:

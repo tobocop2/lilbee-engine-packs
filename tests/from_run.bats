@@ -126,6 +126,67 @@ next_commit() {  # file
   sed -i.bak 's/cell: mistralrs-mac, build_number: 1/cell: mistralrs-mac, build_number: 2/' "${PACKS}/cells.yml"
   publish_run
   refused "the plan now names mistral.rs-0.9.5-2-macos-arm64-metal.tar.gz"
+  [[ "$output" != *"LILBEE_REF_INPUT"* ]]
+}
+
+@test "a pack of another lilbee commit with another name is refused with the lilbee_ref to give" {
+  other_commit docs/readme.md
+  built_at "${OTHER}"
+  sed -i.bak 's/cell: mistralrs-mac, build_number: 1/cell: mistralrs-mac, build_number: 2/' "${PACKS}/cells.yml"
+  publish_run
+  refused "Give this publish the lilbee_ref of the run, ${OTHER} (with make publish: LILBEE_REF_INPUT=${OTHER})."
+}
+
+# A new commit of lilbee that changes one file. LILBEE_REF keeps the first commit.
+other_commit() {  # file
+  next_commit "$1"
+  OTHER="$(cat "${PACKS}/LILBEE_REF")"
+  echo "${COMMIT}" > "${PACKS}/LILBEE_REF"
+}
+
+# Each pack of the run says which lilbee commit built it, as scripts/pack.sh writes it.
+built_at() {  # commit
+  local pack
+  for pack in "${STUB_GH_RUN}"/files/*/*.tar.gz "${STUB_GH_RUN}"/files/*/*.zip; do
+    echo "$1" > "${pack}.lilbee-commit"
+  done
+}
+
+@test "the notes name the commit that the packs name, not LILBEE_REF of the run" {
+  other_commit docs/readme.md
+  built_at "${OTHER}"
+  publish_run
+  [ "$status" -eq 0 ]
+  grep -qF "(commit ${OTHER})" "${STUB_GH_STATE}/engine-packs-${TODAY}-again.notes"
+}
+
+@test "a recipe that differs between the commit of the packs and LILBEE_REF is refused" {
+  other_commit tools/wheel-build/pack_mistralrs.sh
+  built_at "${OTHER}"
+  publish_run
+  refused "the mistralrs recipe or pins differ"
+  [[ "$output" == *"Give this publish the lilbee_ref of the run, ${OTHER} (with make publish: LILBEE_REF_INPUT=${OTHER})."* ]]
+}
+
+@test "packs of two lilbee commits are refused" {
+  other_commit docs/readme.md
+  built_at "${COMMIT}"
+  echo "${OTHER}" > "${STUB_GH_RUN}/files/engine-pack-mistralrs-win/${WIN}.lilbee-commit"
+  publish_run
+  refused "the packs of the run 77 name more than one lilbee commit"
+}
+
+@test "a commit file that holds no commit is refused" {
+  built_at "not-a-commit"
+  publish_run
+  refused "is not a commit"
+}
+
+@test "the input lilbee_ref of this run does not change the commit of the earlier run" {
+  other_commit docs/readme.md
+  LILBEE_REF_INPUT="${OTHER}" publish_run
+  [ "$status" -eq 0 ]
+  grep -qF "(commit ${COMMIT})" "${STUB_GH_STATE}/engine-packs-${TODAY}-again.notes"
 }
 
 @test "the notes name the lilbee commit of the run when no recipe or pin file differs" {
@@ -197,6 +258,35 @@ next_commit() {  # file
   [ "$status" -eq 0 ]
   [ "$(cat "${BATS_TEST_TMPDIR}/output")" = "tag=${COMMIT}"$'\n'"commit=${COMMIT}" ]
   [ -f "packs/${CPU}" ]
+}
+
+@test "the from_run step keeps the tag of LILBEE_REF when the packs name its commit" {
+  workflow="${REPO_ROOT}/.github/workflows/build-packs.yml"
+  yq -r '.jobs.publish.steps[] | select(.id == "earlier") | .run' "${workflow}" > "${BATS_TEST_TMPDIR}/step.sh"
+  git -C "${LILBEE_REPO}" tag pin-1
+  echo pin-1 > "${STUB_GH_RUN}/LILBEE_REF"
+  built_at "${COMMIT}"
+  git clone -q "${LILBEE_REPO}" "${PACKS}/lilbee"
+  cd "${PACKS}"
+  FROM_RUN=77 ENGINE=mistralrs LILBEE_COMMIT="${COMMIT}" GITHUB_REPOSITORY=tobocop2/lilbee-engine-packs \
+    GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/output" run bash "${BATS_TEST_TMPDIR}/step.sh"
+  [ "$status" -eq 0 ]
+  [ "$(cat "${BATS_TEST_TMPDIR}/output")" = "tag=pin-1"$'\n'"commit=${COMMIT}" ]
+}
+
+@test "the from_run step gives the commit of the packs as the tag when LILBEE_REF names another" {
+  workflow="${REPO_ROOT}/.github/workflows/build-packs.yml"
+  yq -r '.jobs.publish.steps[] | select(.id == "earlier") | .run' "${workflow}" > "${BATS_TEST_TMPDIR}/step.sh"
+  git -C "${LILBEE_REPO}" tag pin-1
+  echo pin-1 > "${STUB_GH_RUN}/LILBEE_REF"
+  other_commit docs/readme.md
+  built_at "${OTHER}"
+  git clone -q "${LILBEE_REPO}" "${PACKS}/lilbee"
+  cd "${PACKS}"
+  FROM_RUN=77 ENGINE=mistralrs LILBEE_COMMIT="${OTHER}" GITHUB_REPOSITORY=tobocop2/lilbee-engine-packs \
+    GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/output" run bash "${BATS_TEST_TMPDIR}/step.sh"
+  [ "$status" -eq 0 ]
+  [ "$(cat "${BATS_TEST_TMPDIR}/output")" = "tag=${OTHER}"$'\n'"commit=${OTHER}" ]
 }
 
 @test "a run that cannot be read is refused" {

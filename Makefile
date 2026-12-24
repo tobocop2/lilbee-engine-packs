@@ -40,6 +40,7 @@ release:
 # Publish the packs of a folder, as the publish job does. RUN takes the packs of an earlier workflow run.
 #   make publish DIR=packs SUFFIX=llama
 #   make publish RUN=123456 ENGINE=ik SUFFIX=ik
+# If the run had a lilbee_ref, give the same one: LILBEE_REF_INPUT=<tag or commit>.
 publish:
 	@GITHUB_REPOSITORY="$$REPO" ENGINE="$$GIVEN_ENGINE" \
 	  bash scripts/local_publish.sh "$(if $(RUN),$(if $(filter file,$(origin DIR)),,$$DIR),$$DIR)" "$$SUFFIX"

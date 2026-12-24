@@ -92,3 +92,55 @@ ${COMMIT_SHA}	refs/tags/engine-packs-pin-9^{}"
 @test "the LILBEE_REF file of this repository holds a tag name or a commit" {
   [[ "$(tr -d '[:space:]' < "${REPO_ROOT}/LILBEE_REF")" =~ ^[A-Za-z0-9._-]+$ ]]
 }
+
+@test "the input lilbee_ref wins over the file" {
+  printf 'engine-packs-pin-9\n' > "${REF_FILE}"
+  LILBEE_REF_INPUT="${COMMIT_SHA}" run bash "${SCRIPT}" "${REF_FILE}"
+  [ "$status" -eq 0 ]
+  [ "${lines[2]}" = "commit=${COMMIT_SHA}" ]
+  [ ! -s "${STUB_GIT_LOG}" ]
+}
+
+@test "a tag in the input lilbee_ref is looked up as a tag of the file is" {
+  printf '%s\n' "${COMMIT_SHA}" > "${REF_FILE}"
+  export STUB_GIT_OUTPUT="${TAG_SHA}	refs/tags/engine-packs-pin-9"
+  LILBEE_REF_INPUT=' engine-packs-pin-9 ' run bash "${SCRIPT}" "${REF_FILE}"
+  [ "$status" -eq 0 ]
+  [ "${lines[1]}" = "tag=engine-packs-pin-9" ]
+  [ "${lines[2]}" = "commit=${TAG_SHA}" ]
+}
+
+@test "an input lilbee_ref that is not a tag name fails and names the input" {
+  printf '%s\n' "${COMMIT_SHA}" > "${REF_FILE}"
+  LILBEE_REF_INPUT='not a/name' run bash "${SCRIPT}" "${REF_FILE}"
+  [ "$status" -eq 1 ]
+  [ "$output" = "lilbee_ref: the input lilbee_ref must hold one lilbee tag name or commit" ]
+  [ ! -s "${STUB_GIT_LOG}" ]
+}
+
+@test "an input lilbee_ref with white space inside it is refused" {
+  printf '%s\n' "${COMMIT_SHA}" > "${REF_FILE}"
+  local value
+  for value in 'v0 1' $'11111111111111111111\n11111111111111111111' $'engine-packs\tpin-9'; do
+    LILBEE_REF_INPUT="${value}" run bash "${SCRIPT}" "${REF_FILE}"
+    [ "$status" -eq 1 ]
+    [ "$output" = "lilbee_ref: the input lilbee_ref must hold one lilbee tag name or commit" ]
+  done
+  [ ! -s "${STUB_GIT_LOG}" ]
+}
+
+@test "an input lilbee_ref that names no tag fails and names the input" {
+  printf '%s\n' "${COMMIT_SHA}" > "${REF_FILE}"
+  export STUB_GIT_RC=2
+  LILBEE_REF_INPUT=engine-packs-pin-99 run bash "${SCRIPT}" "${REF_FILE}"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"engine-packs-pin-99 named in the input lilbee_ref does not exist"* ]]
+}
+
+@test "the workflow has the input lilbee_ref, empty by default, and each step that reads LILBEE_REF gets it" {
+  local workflow="${REPO_ROOT}/.github/workflows/build-packs.yml" readers
+  [ "$(yq -r '.on.workflow_dispatch.inputs.lilbee_ref | .type + " [" + .default + "]"' "${workflow}")" = 'string []' ]
+  readers='[.jobs[].steps[] | select((.run // "") | test("scripts/(pack|lilbee_ref)\\.sh"))]'
+  [ "$(yq -r "${readers} | length" "${workflow}")" -eq 8 ]
+  [ "$(yq -r "${readers} | map(.env.LILBEE_REF_INPUT // \"none\") | unique | .[]" "${workflow}")" = '${{ inputs.lilbee_ref }}' ]
+}
