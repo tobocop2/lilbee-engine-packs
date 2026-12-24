@@ -12,6 +12,49 @@ Each release of this repository is one batch of pack archives (`.tar.gz`, or `.z
 5. The workflow builds each pack and checks it as `lilbee engine install` does. Then it creates the draft release with the `GITHUB_TOKEN` of this repository. No other token or secret exists. Set `prerelease` to create the release as a prerelease in the same call.
 6. The publish job then writes `engine-manifest.json` onto the draft, with `tools/write_pack_manifest.py` of lilbee, and publishes the release. If the job fails after it created the draft, delete the draft and use "Re-run failed jobs": it takes the same artifacts, with no new build, while the run keeps them.
 
+## Publish the packs of an earlier run
+
+Set `from_run` to the ID of an earlier `Build and publish engine packs` run, with `publish` on. No build job runs. The publish job downloads the packs of that run and takes them through the same checks. Set `engine` to select the engine.
+
+The run is refused when it did not build each selected cell, when an artifact has expired (they stay 30 days), when a pack does not have the name that the plan gives now, or when a recipe or pin file of the engine changed in lilbee since the run. The release notes name the lilbee commit that built the packs.
+
+From your computer: `make publish RUN=<id> ENGINE=<engine> SUFFIX=<suffix>`.
+
+## Build and publish without GitHub Actions
+
+Log in once with `gh auth login`, with an account that has write access to this repository.
+
+```bash
+make release ENGINE=mistralrs
+```
+
+This builds each unpublished cell of the engine that your computer can build, runs the same checks as the workflow and publishes one release. It names each cell that needs another system. The next run ships those. `ENGINE=all` selects every engine.
+
+The tag suffix is the engine name. For a second batch of an engine on one day, give another one: `make release ENGINE=llama SUFFIX=llama-mac`.
+
+A stopped or failed run can start again: it does not build a cell that is already built in `dist/`. A failed cell publishes nothing. Do not publish while a workflow run publishes.
+
+### What each computer builds
+
+| Computer | Builds | Install, besides git, gh, jq, yq, uv, make, bash and Python 3.12 |
+|---|---|---|
+| Linux x86_64 | llama, mistralrs, tei, ik, ovms, lemonade (Linux cells) | Docker (llama, ik, tei), `qemu-x86_64-static` (tei), cargo (mistralrs), binutils (llama, ik). lemonade needs Debian or Ubuntu. |
+| macOS arm64 | llama Metal, mistralrs Metal, tei Metal, mlx | cmake (llama), cargo (mistralrs), rustup and Xcode (tei), zstd and the uv version of `engines/mlx.env` in lilbee (mlx) |
+| Windows x86_64 (Git Bash) | llama, mistralrs, ovms, lemonade (Windows cells) | Visual Studio with the C++ tools (llama, mistralrs, ovms), cmake (llama), the CUDA toolkit for the CUDA cell, the Vulkan SDK for the Vulkan cell, cargo (mistralrs) |
+
+The command checks these before the first build. Builds use a lot of disk in `.work/` and `dist/`; delete both folders when the batch is published.
+
+### Packs from several computers
+
+1. On each computer, at the same commit of this repository, build with `make pack CELL=<id>`.
+2. Copy the archives from each `dist/<id>/` into one folder.
+3. On one computer, run `make publish DIR=<folder> SUFFIX=<suffix>`.
+
 ## Use a batch in lilbee
 
-The `engine-manifest` workflow of lilbee applies the manifests each day and opens a pull request with the new pack list.
+The `engine-manifest` workflow of lilbee applies the manifests each day and opens a pull request with the new pack list. To do it without the workflow, run this in a lilbee checkout and open a pull request with the changed files:
+
+```bash
+uv sync
+uv run python tools/apply_pack_manifests.py
+```

@@ -46,7 +46,7 @@ refuse_empty "the lilbee tag" "${lilbee_tag}"
 refuse_empty "the lilbee commit" "${lilbee_commit}"
 refuse_empty "GITHUB_REPOSITORY" "${GITHUB_REPOSITORY:-}"
 
-tag="engine-packs-$(date -u +%Y%m%d)${suffix:+-${suffix}}"
+tag="$(release_tag "${suffix}")"
 notes="Engine packs built from lilbee tag ${lilbee_tag} (commit ${lilbee_commit})."
 
 # The way out of a draft that an earlier run left.

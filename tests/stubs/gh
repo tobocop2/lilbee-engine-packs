@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stub gh for the bats tests. It answers `gh release view`, `gh api` (a read) and `gh release create`.
+# Stub gh for the bats tests and for a publish run that must not reach GitHub.
 #   STUB_GH_LOG          a file that receives one line per call
 #   STUB_GH_PAGES        a folder of <n>.json files, one per page of the release list
 #   STUB_GH_TAG_EXISTS   1 makes `gh release view` succeed (the tag exists); otherwise it fails
@@ -7,6 +7,14 @@
 #   STUB_GH_ASSETS       the JSON file that `gh release view --json assets` reads with its --jq filter
 #   STUB_GH_API_FAIL     "now" fails the release list at once; "after-first-page" fails it after page 1
 #   STUB_GH_ALLOW_WRITE  1 lets a write call succeed. Without it, every write exits 99 with a message.
+#   STUB_GH_STATE        a folder. With it, the releases are kept as files: create, upload and edit change
+#                        them, and view and the release list read them. It replaces the five values above.
+#   STUB_GH_NO_AUTH      1 makes `gh auth status` fail
+#   STUB_GH_NO_DIGEST    1 answers the view of the latest release as an old gh does, with no digest
+#   STUB_GH_PERMISSION   the answer of `gh repo view --json viewerPermission` (default ADMIN)
+#   STUB_GH_RUN          a folder that describes one workflow run, for `gh api .../actions/runs/...` and
+#                        `gh run download`: run.json, jobs.json, artifacts.json, LILBEE_REF and
+#                        files/<artifact name>/
 # A write is any `gh release` verb other than view, and any `gh api` call that sets a method, a field or
 # an input, in the forms `-X POST`, `-XPOST`, `--method POST` and `--method=POST`.
 # The stub applies the --jq filter of `gh api` to each page with jq, the way gh does.
@@ -19,27 +27,142 @@ write_refused() {
   fi
 }
 
+answer() {  # file
+  if [ -n "${filter}" ]; then jq -cr "${filter}" "$1"; else cat "$1"; fi
+}
+
+asset() {  # path
+  local sum
+  if command -v sha256sum > /dev/null; then sum="$(sha256sum < "$1")"; else sum="$(shasum -a 256 < "$1")"; fi
+  jq -cn --arg name "${1##*/}" --arg digest "sha256:${sum%% *}" --argjson size "$(wc -c < "$1")" \
+    '{name: $name, digest: $digest, size: ($size | floor)}'
+}
+
+# Add the files to the assets of a release of the state folder.
+attach() {  # release-file file...
+  local release="$1" path
+  shift
+  for path in "$@"; do
+    jq -c --argjson new "$(asset "${path}")" '.assets += [$new]' "${release}" > "${release}.new"
+    mv "${release}.new" "${release}"
+  done
+}
+
+releases() {
+  if [ -n "$(find "${STUB_GH_STATE}" -name '*.release')" ]; then
+    jq -sc . "${STUB_GH_STATE}"/*.release
+  else
+    echo '[]'
+  fi
+}
+
+state_release() {  # verb tag [argument...]
+  local verb="$1" tag="$2" release="${STUB_GH_STATE}/$2.release" files=() draft=false
+  shift 2
+  case "${verb}" in
+    view)
+      [ -f "${release}" ] || exit 1
+      case "$*" in
+        *"--json assets --jq "*) jq -r "${!#}" "${release}" ;;
+        *) jq -r '.draft' "${release}" ;;
+      esac ;;
+    create)
+      write_refused "release create ${tag}"
+      while [ "$#" -gt 0 ]; do
+        case "$1" in
+          --repo | --title | --notes) [ "$1" != --notes ] || printf '%s\n' "$2" > "${STUB_GH_STATE}/${tag}.notes"; shift ;;
+          --draft) draft=true ;;
+          -*) ;;
+          *) files+=("$1") ;;
+        esac
+        shift
+      done
+      jq -cn --arg tag "${tag}" --argjson draft "${draft}" \
+        '{tag_name: $tag, draft: $draft, published_at: (if $draft then null else "2026-01-01T00:00:00Z" end), assets: []}' \
+        > "${release}"
+      attach "${release}" ${files[@]+"${files[@]}"} ;;
+    upload)
+      write_refused "release upload ${tag}"
+      while [ "$#" -gt 0 ]; do
+        case "$1" in --repo) shift ;; -*) ;; *) files+=("$1") ;; esac
+        shift
+      done
+      attach "${release}" ${files[@]+"${files[@]}"} ;;
+    edit)
+      write_refused "release edit ${tag}"
+      case "$*" in
+        *--draft=false*)
+          jq -c '.draft = false | .published_at = "2026-01-01T00:00:00Z"' "${release}" > "${release}.new"
+          mv "${release}.new" "${release}" ;;
+      esac ;;
+    *) write_refused "release ${verb} ${tag}" ;;
+  esac
+}
+
 case "${1:-}" in
+  auth)
+    [ "${STUB_GH_NO_AUTH:-0}" != 1 ] ;;
+  repo)
+    echo "${STUB_GH_PERMISSION:-ADMIN}" ;;
   api)
     shift
     paginate=0
     filter=
+    path=
     while [ "$#" -gt 0 ]; do
       case "$1" in
         --paginate) paginate=1 ;;
         --jq) filter="$2"; shift ;;
+        -H) shift ;;
         -X* | --method | --method=* | -f* | -F* | --field | --field=* | --raw-field | --raw-field=* | --input | --input=*)
           write_refused "api $*" ;;
+        -*) ;;
+        *) path="$1" ;;
       esac
       shift
     done
-    [ "${STUB_GH_API_FAIL:-}" = now ] && { echo "gh: HTTP 502" >&2; exit 1; }
-    for page in "${STUB_GH_PAGES:?}"/*.json; do
-      if [ -n "${filter}" ]; then jq -r "${filter}" "${page}"; else cat "${page}"; fi
-      [ "${STUB_GH_API_FAIL:-}" = after-first-page ] && { echo "gh: HTTP 502" >&2; exit 1; }
-      [ "${paginate}" = 1 ] || break
-    done ;;
+    case "${path}" in
+      */actions/runs/*/jobs) answer "${STUB_GH_RUN:?}/jobs.json" ;;
+      */actions/runs/*/artifacts) answer "${STUB_GH_RUN:?}/artifacts.json" ;;
+      */actions/runs/*) answer "${STUB_GH_RUN:?}/run.json" ;;
+      */contents/LILBEE_REF*) cat "${STUB_GH_RUN:?}/LILBEE_REF" ;;
+      *)
+        [ "${STUB_GH_API_FAIL:-}" = now ] && { echo "gh: HTTP 502" >&2; exit 1; }
+        if [ -n "${STUB_GH_STATE:-}" ]; then
+          if [ -n "${filter}" ]; then releases | jq -cr "${filter}"; else releases; fi
+          exit 0
+        fi
+        for page in "${STUB_GH_PAGES:?}"/*.json; do
+          answer "${page}"
+          [ "${STUB_GH_API_FAIL:-}" = after-first-page ] && { echo "gh: HTTP 502" >&2; exit 1; }
+          [ "${paginate}" = 1 ] || break
+        done ;;
+    esac ;;
+  run)
+    [ "${2:-}" = download ] || { echo "stub gh: unexpected command: $*" >&2; exit 99; }
+    shift 3
+    name=''
+    dir=''
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
+        --name) name="$2"; shift ;;
+        --dir) dir="$2"; shift ;;
+        --repo) shift ;;
+      esac
+      shift
+    done
+    cp "${STUB_GH_RUN:?}/files/${name}/"* "${dir}/" ;;
   release)
+    # A view with no tag reads the latest release: the digest check of make release.
+    if [ "${2:-}" = view ] && [ "${3:-}" = --repo ]; then
+      [ "${STUB_GH_NO_DIGEST:-0}" != 1 ] || { echo; exit 0; }
+      exit 1
+    fi
+    if [ -n "${STUB_GH_STATE:-}" ]; then
+      shift
+      state_release "$@"
+      exit
+    fi
     case "${2:-}" in
       view)
         case "$*" in *"--json assets --jq "*) jq -r "${!#}" "${STUB_GH_ASSETS:?}"; exit 0 ;; esac

@@ -22,7 +22,22 @@ SUFFIX ?=
 LILBEE_TAG ?=
 LILBEE_COMMIT ?=
 
-.PHONY: plan pack publish-dry tools lint test test-lilbee check
+RUN ?=
+
+.PHONY: plan pack publish-dry release publish tools lint test test-lilbee check
+
+# Build each unpublished cell of an engine that this computer can build, then publish them.
+# The tag suffix is the engine name unless SUFFIX is given.
+#   make release ENGINE=mistralrs
+release:
+	@GITHUB_REPOSITORY="$(REPO)" bash scripts/release.sh "$(if $(filter file,$(origin ENGINE)),,$(ENGINE))" "$(SUFFIX)"
+
+# Publish the packs of a folder, as the publish job does. RUN takes the packs of an earlier workflow run.
+#   make publish DIR=packs SUFFIX=llama
+#   make publish RUN=123456 ENGINE=ik SUFFIX=ik
+publish:
+	@GITHUB_REPOSITORY="$(REPO)" RUN="$(RUN)" ENGINE="$(if $(filter file,$(origin ENGINE)),,$(ENGINE))" \
+	  bash scripts/local_publish.sh "$(if $(RUN),$(if $(filter file,$(origin DIR)),,$(DIR)),$(DIR))" "$(SUFFIX)"
 
 # Print the tag, the asset names and the notes of a release, and create nothing. gh reads the releases of REPO,
 # so it needs a login. DIR holds the pack archives. By default the lilbee tag and commit come from LILBEE_REF.

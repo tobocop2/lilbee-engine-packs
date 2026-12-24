@@ -348,8 +348,8 @@ created() { grep -c '^release create' "${STUB_GH_LOG}" || true; }
   [ "$(yq -o=json -I=0 '[.jobs.publish.steps[] | select(.uses == "actions/checkout@v7") | .with."persist-credentials"]' "${workflow}")" = "[false,false]" ]
   [ "$(yq '.jobs.publish.env.SUFFIX' "${workflow}")" = '${{ inputs.tag_suffix }}' ]
   [ "$(yq '.jobs.publish.steps[] | select(.name == "Create the release and upload the packs") | .run' "${workflow}")" = 'bash scripts/publish.sh packs "${SUFFIX}" "${LILBEE_TAG}" "${LILBEE_COMMIT}"' ]
-  [ "$(yq '.jobs.publish.steps[] | select(.name == "Create the release and upload the packs") | .env.LILBEE_TAG' "${workflow}")" = '${{ needs.plan.outputs.lilbee_tag }}' ]
-  [ "$(yq '.jobs.publish.steps[] | select(.name == "Create the release and upload the packs") | .env.LILBEE_COMMIT' "${workflow}")" = '${{ needs.plan.outputs.lilbee_commit }}' ]
+  [ "$(yq '.jobs.publish.steps[] | select(.name == "Create the release and upload the packs") | .env.LILBEE_TAG' "${workflow}")" = '${{ steps.earlier.outputs.tag || needs.plan.outputs.lilbee_tag }}' ]
+  [ "$(yq '.jobs.publish.steps[] | select(.name == "Create the release and upload the packs") | .env.LILBEE_COMMIT' "${workflow}")" = '${{ steps.earlier.outputs.commit || needs.plan.outputs.lilbee_commit }}' ]
 }
 
 @test "the publish job runs the script in one step and keeps its condition, needs, permissions and download pattern" {
@@ -357,7 +357,7 @@ created() { grep -c '^release create' "${STUB_GH_LOG}" || true; }
   [ "$(yq '.jobs.publish.steps[] | select(.name == "Create the release and upload the packs") | .run' "${workflow}")" = 'bash scripts/publish.sh packs "${SUFFIX}" "${LILBEE_TAG}" "${LILBEE_COMMIT}"' ]
   [ "$(yq '.jobs.publish.if' "${workflow}")" = "\${{ inputs.publish && !cancelled() && needs.plan.outputs.any == 'true' }}" ]
   [ "$(yq -o=json -I=0 '.jobs.publish.needs' "${workflow}")" = '["plan","cell","mistralrs","tei","ik","mlx","ovms","lemonade"]' ]
-  [ "$(yq -o=json -I=0 '.jobs.publish.permissions' "${workflow}")" = '{"contents":"write"}' ]
+  [ "$(yq -o=json -I=0 '.jobs.publish.permissions' "${workflow}")" = '{"actions":"read","contents":"write"}' ]
   [ "$(yq '.jobs.publish.steps[] | select(.uses == "actions/download-artifact@v8") | .with.pattern' "${workflow}")" = "*-pack-*" ]
   [ "$(yq '.jobs.publish.env.GH_TOKEN' "${workflow}")" = '${{ github.token }}' ]
 }

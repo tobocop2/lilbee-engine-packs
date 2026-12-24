@@ -9,6 +9,7 @@ name: Build and publish engine packs
 # as a draft, adds engine-manifest.json and then publishes it.
 # The matrix of each job comes from cells.yml through scripts/plan.sh. Edit a cell or a build number there.
 # The plan drops each cell whose archive a release ships, so "all" builds only the cells that are not published.
+# from_run publishes the packs of an earlier run (scripts/fetch_run.sh): every build job then gets no cell.
 # lilbee's own install checks gate the run: the plan screens the licence that each cell declares, and the
 # publish job checks each pack before the release. Both run tools/check_pack_licences.py of the lilbee tag.
 on:
@@ -31,6 +32,10 @@ on:
         description: Create the release as a prerelease.
         type: boolean
         default: false
+      from_run:
+        description: ID of an earlier run of this workflow. Publish its packs and build nothing.
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -73,10 +78,11 @@ jobs:
         env:
           ENGINE: ${{ inputs.engine }}
           LILBEE_DIR: lilbee
+          FROM_RUN: ${{ inputs.from_run }}
         run: |
           set -euo pipefail
           bash scripts/plan.sh "${ENGINE}" "" cells.yml published.txt > plan.json
-          jq -r 'to_entries[] | "\(.key)=\(.value | tojson)"' plan.json >> "$GITHUB_OUTPUT"
+          jq -r --arg from "${FROM_RUN:-}" 'to_entries[] | "\(.key)=\(if $from == "" then .value else [] end | tojson)"' plan.json >> "$GITHUB_OUTPUT"
           echo "any=$(jq 'any(.[]; length > 0)' plan.json)" >> "$GITHUB_OUTPUT"
       - uses: astral-sh/setup-uv@v7
       # A cell whose declared licence lilbee would refuse fails the run before any build starts.
@@ -167,7 +173,7 @@ jobs:
           name: llama-pack-${{ matrix.cell }}
           path: dist/llama-${{ matrix.cell }}/*
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
 
   mistralrs:
     name: ${{ matrix.cell }}
@@ -222,7 +228,7 @@ jobs:
           name: engine-pack-${{ matrix.cell }}
           path: dist/${{ matrix.cell }}/*
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
 
   tei:
     name: ${{ matrix.cell }}
@@ -277,7 +283,7 @@ jobs:
           name: tei-pack-${{ matrix.cell }}
           path: dist/${{ matrix.cell }}/*
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
 
   ik:
     name: ik-${{ matrix.cell }}
@@ -322,7 +328,7 @@ jobs:
           name: ik-pack-${{ matrix.cell }}
           path: dist/ik-${{ matrix.cell }}/*
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
 
   mlx:
     name: mlx-${{ matrix.cell }}
@@ -361,7 +367,7 @@ jobs:
           name: mlx-pack-${{ matrix.cell }}
           path: dist/mlx-${{ matrix.cell }}/*
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
 
   ovms:
     name: ovms-${{ matrix.cell }}
@@ -408,7 +414,7 @@ jobs:
           name: ovms-pack-${{ matrix.cell }}
           path: dist/ovms-${{ matrix.cell }}/*
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
 
   lemonade:
     name: lemonade-${{ matrix.cell }}
@@ -455,7 +461,7 @@ jobs:
           name: lemonade-pack-${{ matrix.cell }}
           path: dist/lemonade-${{ matrix.cell }}/*
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
 
   publish:
     name: Publish the release
@@ -471,6 +477,7 @@ jobs:
       group: publish
       cancel-in-progress: false
     permissions:
+      actions: read
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
@@ -485,6 +492,7 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
       - uses: actions/download-artifact@v8
+        if: inputs.from_run == ''
         with:
           path: packs
           pattern: "*-pack-*"
@@ -497,6 +505,19 @@ jobs:
           path: lilbee
           persist-credentials: false
       - uses: astral-sh/setup-uv@v7
+      # The checks of the run stand in for the build jobs of this run.
+      - name: Take the packs of an earlier run
+        id: earlier
+        if: inputs.from_run != ''
+        run: |
+          set -euo pipefail
+          bash scripts/fetch_run.sh "${FROM_RUN}" "${ENGINE}" lilbee "${LILBEE_COMMIT}" packs >> "${GITHUB_OUTPUT}"
+        env:
+          FROM_RUN: ${{ inputs.from_run }}
+          ENGINE: ${{ inputs.engine }}
+          LILBEE_COMMIT: ${{ needs.plan.outputs.lilbee_commit }}
+
+      # make publish runs the run steps of this job that have no condition (scripts/publish_batch.sh).
       # The release ships only packs that lilbee engine install accepts. A refusal stops the job before any write.
       - name: Check each pack as lilbee engine install does
         run: uv run --project lilbee --locked --no-dev python lilbee/tools/check_pack_licences.py archives packs
@@ -505,8 +526,8 @@ jobs:
         id: release
         run: bash scripts/publish.sh packs "${SUFFIX}" "${LILBEE_TAG}" "${LILBEE_COMMIT}"
         env:
-          LILBEE_TAG: ${{ needs.plan.outputs.lilbee_tag }}
-          LILBEE_COMMIT: ${{ needs.plan.outputs.lilbee_commit }}
+          LILBEE_TAG: ${{ steps.earlier.outputs.tag || needs.plan.outputs.lilbee_tag }}
+          LILBEE_COMMIT: ${{ steps.earlier.outputs.commit || needs.plan.outputs.lilbee_commit }}
 
       # lilbee builds its pack list from the manifest.
       - name: Write the manifest and publish the release

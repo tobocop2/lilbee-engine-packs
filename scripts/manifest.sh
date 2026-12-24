@@ -10,6 +10,8 @@ set -euo pipefail
 
 # shellcheck source=scripts/pack_name.bash
 source "$(dirname "${BASH_SOURCE[0]}")/pack_name.bash"
+# shellcheck source=scripts/host.bash
+source "$(dirname "${BASH_SOURCE[0]}")/host.bash"
 
 if [ "$#" -ne 3 ] || [ -z "$1" ] || [ -z "$2" ] || [ -z "$3" ]; then
   echo "::error::usage: manifest.sh <lilbee-dir> <pack-dir> <tag>" >&2
@@ -32,7 +34,7 @@ if [ "${built}" != "$(cut -d' ' -f1 <<< "${drafted}" | sort)" ]; then
 fi
 # Each asset has the digest of its local file.
 while IFS= read -r pack; do
-  sum="$(sha256sum "${pack}")"
+  sum="$(sha256_lines "${pack}")"
   if ! grep -qxF "${pack##*/} sha256:${sum%% *}" <<< "${drafted}"; then
     echo "::error::The draft ${tag} holds another digest for ${pack##*/}. It is not published."
     exit 1

@@ -32,6 +32,11 @@ def pack_name($engine; $pins):
     + (if $platform == "windows-x86_64" then "zip" else "tar.gz" end);
 '
 
+# The tag of the release of a batch.
+release_tag() {  # [suffix]
+  echo "engine-packs-$(date -u +%Y%m%d)${1:+-$1}"
+}
+
 # Print the path of each engine pack archive of a folder, one per line. A folder that does not exist has none.
 pack_files() {  # folder
   local file

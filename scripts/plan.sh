@@ -22,6 +22,9 @@
 # (scripts/pack_name.bash) is in the file, and names the cell and its release on stderr and in the
 # step summary. A run that names one cell fails when that cell is published. To build a published cell
 # again, raise its build number. Without the file, the plan drops no cell.
+#
+# PLAN_ROWS_FILE, when set, receives one line for each planned cell:
+# <id> <engine> <backend> <platform> <archive> <cell>
 
 set -euo pipefail
 
@@ -56,6 +59,7 @@ rows="$(jq -c --arg engine "${engine}" --arg cell "${cell}" --argjson shipped "$
    | .value.cells[] | select($cell == "" or .cell == $cell or ($name + "-" + .cell) == $cell)
    | {engine: $name, row: .,
       id: (if .cell | startswith($name + "-") then .cell else $name + "-" + .cell end),
+      platform: (.platform // $pins.PLATFORM),
       archive: pack_name($name; $pins)}
    | .release = $shipped[.archive]]' <<< "${engines}")"
 
@@ -77,6 +81,11 @@ if [ -n "${skipped}" ]; then
     echo "Published cells that the run does not build:"
     while IFS= read -r line; do echo "- ${line}"; done <<< "${skipped}"
   } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+fi
+
+if [ -n "${PLAN_ROWS_FILE:-}" ]; then
+  jq -r '.[] | select(.release == null)
+    | "\(.id) \(.engine) \(.row.backend) \(.platform) \(.archive) \(.row.cell)"' <<< "${rows}" > "${PLAN_ROWS_FILE}"
 fi
 
 jq -c --argjson rows "${rows}" \

@@ -44,18 +44,10 @@ selected="$(jq -c '.[0]' <<< "${found}" | tr -d '\r')"
 id="$(jq -r '.id' <<< "${selected}" | tr -d '\r')"
 engine="$(jq -r '.engine' <<< "${selected}" | tr -d '\r')"
 platform="$(jq -r '.cell.platform // .pins.PLATFORM // ""' <<< "${selected}" | tr -d '\r')"
-case "${platform}" in
-  manylinux_*_x86_64) want="Linux x86_64" ;;
-  macosx_*_arm64) want="macOS arm64" ;;
-  win_amd64) want="Windows x86_64" ;;
-  *) fail 1 "cell ${id} has the platform '${platform}', which no computer builds." ;;
-esac
-case "$(uname -s)" in
-  Linux) host="Linux $(uname -m)" ;;
-  Darwin) host="macOS $(uname -m)" ;;
-  MINGW* | MSYS* | CYGWIN*) host="Windows $(uname -m)" ;;
-  *) host="$(uname -s) $(uname -m)" ;;
-esac
+# shellcheck source=scripts/host.bash
+source "${root}/scripts/host.bash"
+want="$(host_for_platform "${platform}")" || fail 1 "cell ${id} has the platform '${platform}', which no computer builds."
+host="$(this_host)"
 if [ "${host}" != "${want}" ]; then
   fail 2 "cell ${id} needs ${want}; this computer is ${host}. Build it on GitHub: gh workflow run build-packs.yml -f engine=${engine} -f publish=false"
 fi
@@ -107,6 +99,9 @@ while IFS= read -r pair; do
 done <<< "${contract}"
 MANYLINUX_IMAGE="$(yq -r '.manylinux_image' "${cells}" | tr -d '\r')"
 export MANYLINUX_IMAGE
+# The host as GitHub names it, which a runner sets. Without it the recipes read uname, and the llama build
+# of lilbee knows no "Darwin".
+export RUNNER_OS="${RUNNER_OS:-${host%% *}}"
 
 recipe="tools/wheel-build/pack_${engine}.sh"
 [ -f "${tree}/${recipe}" ] || fail 1 "the lilbee tree ${tree} has no ${recipe}."
@@ -123,6 +118,8 @@ if [ "${#built[@]}" -ne 1 ] || [ "${built[0]}" != "${out}/${archive}" ]; then
   fail 1 "the recipe of ${id} wrote [${built[*]##*/}], and the plan names ${archive}, so a run would not skip the cell once it is published. Correct the cell or scripts/pack_name.bash."
 fi
 
-sha256="sha256sum"
-command -v sha256sum >/dev/null || sha256="shasum -a 256"
-(cd "${out}" && ${sha256} -- *)
+# sha256_lines puts -- before the names.
+# shellcheck disable=SC2035
+(cd "${out}" && sha256_lines *)
+# make release takes a pack as built when the lilbee commit beside it is that of LILBEE_REF.
+if [ "${LILBEE_DEV:-0}" != 1 ]; then printf '%s\n' "${commit}" > "${out}/.lilbee-commit"; fi
