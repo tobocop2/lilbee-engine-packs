@@ -471,7 +471,7 @@ llama_recipe() {
   [ "$(yq -r '.engines.mistralrs.cells[] | select(.backend == "metal") | .cell + " " + .platform' "${REPO_ROOT}/cells.yml")" = "mistralrs-macos-arm64-metal macosx_15_0_arm64" ]
 }
 
-# The wheel check reads the target of the Metal libraries only. It cannot see a class that an older macOS lacks.
+# The pack check reads the target of the Metal libraries only. It cannot see a class that an older macOS lacks.
 @test "the tag of the Metal cell of mistral.rs is macOS 15 or later, because candle makes a residency set" {
   major="$(yq -r '.engines.mistralrs.cells[] | select(.backend == "metal") | .platform' "${REPO_ROOT}/cells.yml" | sed -n 's/^macosx_\([0-9][0-9]*\)_[0-9][0-9]*_arm64$/\1/p')"
   [ "${major}" -ge 15 ]

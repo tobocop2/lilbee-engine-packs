@@ -163,6 +163,25 @@ created() { grep -c '^release create' "${STUB_GH_LOG}" || true; }
   [ "$(created)" -eq 0 ]
 }
 
+@test "a pack of 2 GiB or more is refused before any release list call and any create" {
+  export STUB_GH_ALLOW_WRITE=1
+  pack "${PACK_3}"
+  truncate -s 2147483648 "${DIR}/${PACK_4}"
+  run bash "${SCRIPT}" "${DIR}" "" pin-3 abc123
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"The file ${PACK_4} is 2 GiB or more."* ]]
+  [ "$(created)" -eq 0 ]
+  [ "$(grep -c '^api' "${STUB_GH_LOG}" || true)" -eq 0 ]
+}
+
+@test "a pack one byte under 2 GiB is uploaded" {
+  export STUB_GH_ALLOW_WRITE=1
+  truncate -s 2147483647 "${DIR}/${PACK_4}"
+  run bash "${SCRIPT}" "${DIR}" "" pin-3 abc123
+  [ "$status" -eq 0 ]
+  [ "$(created)" -eq 1 ]
+}
+
 @test "an archive name that a release ships is refused, and the other pack is not named" {
   pack "${PACK_3}" "${PACK_4}"
   page 1 "${OTHER}" "${PACK_3}"

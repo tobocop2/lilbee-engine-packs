@@ -8,6 +8,7 @@
 # download step makes no folder when no artifact matches), and an archive name that any release already ships.
 # One file name holds one pack: the record of a later release replaces the digest of an earlier one.
 # Only the engine archives (scripts/pack_name.bash) are uploaded, not the .sha256 or gfx files.
+# An archive of 2 GiB or more is refused: GitHub takes no release asset of that size.
 #
 # <tag-suffix> must be present and may be empty. The other three values must not be empty.
 # GITHUB_REPOSITORY (owner/name) names the repository; GH_TOKEN (contents: write) lets gh write.
@@ -62,6 +63,12 @@ fi
 packs=()
 while IFS= read -r pack; do packs+=("${pack}"); done < <(pack_files "${dir}")
 [ "${#packs[@]}" -gt 0 ] || { echo "::error::No engine pack was built."; exit 1; }
+for pack in "${packs[@]}"; do
+  if [ "$(wc -c < "${pack}")" -ge 2147483648 ]; then
+    echo "::error::The file $(basename "${pack}") is 2 GiB or more. A release asset must be smaller."
+    exit 1
+  fi
+done
 # One file name holds one pack: the record of a later release replaces the digest of an earlier one.
 # Each line: the asset name, true for a draft, the tag of the release.
 # The jq expression is for gh, so the shell must not expand it.

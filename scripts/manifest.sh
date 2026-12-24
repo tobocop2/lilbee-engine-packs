@@ -24,12 +24,20 @@ manifest="$(mktemp -d)/engine-manifest.json"
 uv run --project "${lilbee}" --locked --no-dev python "${lilbee}/tools/write_pack_manifest.py" "${tag}" "${packs}" > "${manifest}"
 # A rerun by hand must not publish a part of a batch.
 built="$(pack_files "${packs}" | sed 's|.*/||' | sort)"
-drafted="$(gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" --json assets --jq '.assets[].name' \
-  | sed -n -e '/\.tar\.gz$/p' -e '/\.zip$/p' | sort)"
-if [ "${built}" != "${drafted}" ]; then
+drafted="$(gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" --json assets \
+  --jq '.assets[] | "\(.name) \(.digest)"' | sed '/^engine-manifest\.json /d')"
+if [ "${built}" != "$(cut -d' ' -f1 <<< "${drafted}" | sort)" ]; then
   echo "::error::The draft ${tag} does not hold exactly the packs of ${packs}. It is not published."
   exit 1
 fi
+# Each asset has the digest of its local file.
+while IFS= read -r pack; do
+  sum="$(sha256sum "${pack}")"
+  if ! grep -qxF "${pack##*/} sha256:${sum%% *}" <<< "${drafted}"; then
+    echo "::error::The draft ${tag} holds another digest for ${pack##*/}. It is not published."
+    exit 1
+  fi
+done < <(pack_files "${packs}")
 gh release upload "${tag}" "${manifest}" --repo "${GITHUB_REPOSITORY}"
 gh release edit "${tag}" --repo "${GITHUB_REPOSITORY}" --draft=false --latest=false
 echo "Published ${tag}" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
