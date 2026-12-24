@@ -6,7 +6,8 @@ ACTIONLINT_VERSION := 1.7.12
 LILBEE_REPO ?= https://github.com/tobocop2/lilbee
 
 # The lilbee tests that read the cells file and the build workflow.
-LILBEE_TESTS := tests/test_ik_llama_adapter.py tests/test_llama_pack_backend.py \
+LILBEE_TESTS := tests/test_ik_llama_adapter.py tests/test_lemonade_pack_tools.py tests/test_ovms_pack_tools.py \
+  tests/test_llama_pack_backend.py \
   tests/test_mistralrs_pack_tools.py tests/test_pack_workflow_helper.py \
   tests/test_source_date_epoch.py tests/test_tei_wheel_tools.py \
   tests/providers/fleet/test_engine_store.py
@@ -24,7 +25,7 @@ LILBEE_COMMIT ?=
 .PHONY: plan pack publish-dry tools lint test test-lilbee check
 
 # Print the tag, the asset names and the notes of a release, and create nothing. gh reads the releases of REPO,
-# so it needs a login. DIR holds the wheels. By default the lilbee tag and commit come from LILBEE_REF.
+# so it needs a login. DIR holds the pack archives. By default the lilbee tag and commit come from LILBEE_REF.
 #   make publish-dry DIR=dist SUFFIX=x
 publish-dry:
 	@tag="$(LILBEE_TAG)"; commit="$(LILBEE_COMMIT)"; \
@@ -36,7 +37,7 @@ publish-dry:
 	GITHUB_REPOSITORY="$(REPO)" bash scripts/publish.sh --dry-run "$(DIR)" "$(SUFFIX)" "$$tag" "$$commit"
 
 # Print the matrix JSON that build-packs.yml uses: make plan ENGINE=tei CELL=tei-linux-x86_64-cpu
-# PUBLISHED names the list of published wheels, as scripts/published.sh writes it. The plan then drops those cells.
+# LILBEE_DIR names a lilbee tree at LILBEE_REF. PUBLISHED names the list of published packs, as scripts/published.sh writes it. The plan then drops those cells.
 plan:
 	@bash scripts/plan.sh "$(ENGINE)" "$(CELL)" cells.yml "$(PUBLISHED)"
 
@@ -69,10 +70,13 @@ test-lilbee: tools
 	commit="$$(sed -n 's/^commit=//p' <<< "$$out")"; \
 	dir="$${LILBEE_DIR:-.work/lilbee-$$commit}"; \
 	if [ ! -d "$$dir" ]; then \
-	  git clone --quiet --depth 1 --branch "$$tag" "$(LILBEE_REPO)" "$$dir"; \
+	  git init --quiet "$$dir"; \
+	  git -C "$$dir" fetch --quiet --depth 1 "$(LILBEE_REPO)" "$$(sed -n 's/^ref=//p' <<< "$$out")"; \
+	  git -C "$$dir" checkout --quiet FETCH_HEAD; \
 	fi; \
 	[ "$$(git -C "$$dir" rev-parse HEAD)" = "$$commit" ] \
 	  || { echo "make: $$dir is not at commit $$commit of the tag $$tag" >&2; exit 1; }; \
+	PINS_TREE="$$(cd "$$dir" && pwd)" bats tests/pins.bats || exit 1; \
 	grep -q 'def pack_cells' "$$dir/tests/_pack_workflow.py" \
 	  || { echo "make: the lilbee tag $$tag has no pack_cells in tests/_pack_workflow.py. Name a newer tag in LILBEE_REF." >&2; exit 1; }; \
 	here="$$(pwd)"; \

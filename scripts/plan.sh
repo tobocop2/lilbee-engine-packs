@@ -15,9 +15,11 @@
 # no matching cell gets an empty list. A name that matches no cell of any
 # selected engine fails, so a typo cannot make a run that builds nothing.
 #
-# published-file holds one "<wheel file name> <release tag>" line for each wheel that a release ships
-# (scripts/published.sh writes it). The plan drops each selected cell whose wheel file name
-# (scripts/wheel_name.bash) is in the file, and names the cell and its release on stderr and in the
+# LILBEE_DIR names the lilbee tree of LILBEE_REF, which holds the version of each engine (scripts/lilbee_pins.sh).
+#
+# published-file holds one "<asset file name> <release tag>" line for each asset that a release ships
+# (scripts/published.sh writes it). The plan drops each selected cell whose archive file name
+# (scripts/pack_name.bash) is in the file, and names the cell and its release on stderr and in the
 # step summary. A run that names one cell fails when that cell is published. To build a published cell
 # again, raise its build number. Without the file, the plan drops no cell.
 
@@ -28,8 +30,8 @@ cell="${2:-}"
 cells="${3:-cells.yml}"
 published="${4:-}"
 
-# shellcheck source=scripts/wheel_name.bash
-source "$(dirname "${BASH_SOURCE[0]}")/wheel_name.bash"
+# shellcheck source=scripts/pack_name.bash
+source "$(dirname "${BASH_SOURCE[0]}")/pack_name.bash"
 
 engines="$(yq -r '.engines | @json' "${cells}" | tr -d '\r')"
 if [ "${engine}" != all ] && ! jq -e --arg engine "${engine}" 'has($engine)' <<< "${engines}" > /dev/null; then
@@ -37,28 +39,32 @@ if [ "${engine}" != all ] && ! jq -e --arg engine "${engine}" 'has($engine)' <<<
   exit 1
 fi
 
+lilbee="${LILBEE_DIR:?plan: set LILBEE_DIR to the lilbee tree of LILBEE_REF.}"
+lilbee_pins="$(bash "$(dirname "${BASH_SOURCE[0]}")/lilbee_pins.sh" "${lilbee}")"
+
 shipped='{}'
 if [ -n "${published}" ]; then
   shipped="$(jq -Rn '[inputs | select(length > 0) | split(" ") | {key: .[0], value: .[1]}] | from_entries' \
     < "${published}")"
 fi
 
-# Each selected cell that matches the cell name, with its id, its wheel file name and the release that ships it.
-rows="$(jq -c --arg engine "${engine}" --arg cell "${cell}" --argjson shipped "${shipped}" "${WHEEL_NAME_JQ}"'
-  [to_entries[] | .key as $name | .value.pins as $pins
+# Each selected cell that matches the cell name, with its id, its archive file name and the release that ships it.
+rows="$(jq -c --arg engine "${engine}" --arg cell "${cell}" --argjson shipped "${shipped}" \
+  --argjson lilbee "${lilbee_pins}" "${PACK_NAME_JQ}"'
+  [to_entries[] | .key as $name | (.value.pins + $lilbee[$name]) as $pins
    | select($engine == "all" or $engine == $name)
    | .value.cells[] | select($cell == "" or .cell == $cell or ($name + "-" + .cell) == $cell)
    | {engine: $name, row: .,
       id: (if .cell | startswith($name + "-") then .cell else $name + "-" + .cell end),
-      wheel: wheel_name($name; $pins)}
-   | .release = $shipped[.wheel]]' <<< "${engines}")"
+      archive: pack_name($name; $pins)}
+   | .release = $shipped[.archive]]' <<< "${engines}")"
 
 if [ "$(jq 'length' <<< "${rows}")" -eq 0 ]; then
   echo "plan: no cell in ${cells} matches engine '${engine}' and cell '${cell}'." >&2
   exit 1
 fi
 
-skipped="$(jq -r '.[] | select(.release != null) | "\(.id): \(.wheel) is in the release \(.release)"' <<< "${rows}")"
+skipped="$(jq -r '.[] | select(.release != null) | "\(.id): \(.archive) is in the release \(.release)"' <<< "${rows}")"
 if [ -n "${skipped}" ]; then
   if [ -n "${cell}" ]; then
     echo "plan: the cell is published, so the run would build nothing. Raise its build number." >&2

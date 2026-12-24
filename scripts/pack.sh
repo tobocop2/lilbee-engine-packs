@@ -4,20 +4,21 @@
 #   bash scripts/pack.sh <id> [cells-file]
 #
 # <id> is the cell name, or the engine name and the cell name joined by a dash (ik-linux-x86_64-cpu).
-# The script exports the cell and the pins of its engine, gets the lilbee tree of the tag in LILBEE_REF,
+# The script gets the lilbee tree of LILBEE_REF, exports the cell and the pins of its engine (the cells
+# file and scripts/lilbee_pins.sh),
 # and runs tools/wheel-build/pack_<engine>.sh of that tree with OUT set to the output folder.
 # It exits 2 when this computer cannot build the cell. It fails when the output folder holds another
-# engine wheel than the one file that scripts/wheel_name.bash names for the cell.
+# pack archive than the one file that scripts/pack_name.bash names for the cell.
 #
-#   LILBEE_DIR    a lilbee checkout to build in. It must be clean and at the commit of the tag.
-#                 Without it, the script clones the tag into a new folder under .work/.
+#   LILBEE_DIR    a lilbee checkout to build in. It must be clean and at the commit of LILBEE_REF.
+#                 Without it, the script fetches LILBEE_REF into a new folder under .work/.
 #   LILBEE_DEV=1  builds in LILBEE_DIR as it is, for a recipe that has no tag. The output goes to dist-dev/.
 #
 # The script needs git, jq, yq, and what the recipe of the engine needs. It deletes nothing.
 
 set -euo pipefail
 
-# The mode of each file in the checkout goes into the wheel.
+# The mode of each file in the checkout goes into the pack.
 umask 022
 
 id="${1:?usage: pack.sh <id> [cells-file]}"
@@ -42,32 +43,12 @@ esac
 selected="$(jq -c '.[0]' <<< "${found}" | tr -d '\r')"
 id="$(jq -r '.id' <<< "${selected}" | tr -d '\r')"
 engine="$(jq -r '.engine' <<< "${selected}" | tr -d '\r')"
-# The name that scripts/plan.sh looks up in the releases to skip a published cell. The recipe must write it.
-# shellcheck source=scripts/wheel_name.bash
-source "${root}/scripts/wheel_name.bash"
-wheel="$(jq -r "${WHEEL_NAME_JQ}"' .pins as $pins | .cell | wheel_name($engine; $pins)' \
-  --arg engine "${engine}" <<< "${selected}" | tr -d '\r')"
-
-# A key that only other cells of the engine have is empty, as it is in a job matrix.
-# CC names the C compiler and OS the operating system in many tools, so those keys keep other names.
-contract="$(jq -r '
-  def name: {license: "LICENSE_TERMS", cc: "CUDA_CC"}[.] // ascii_upcase;
-  (.keys - ["cell", "runner", "timeout", "os"]) as $keys
-  | ([$keys[] | {key: name, value: ""}] | from_entries)
-    + .pins
-    + ([.cell | to_entries[] | select(.key as $key | $keys | index($key)) | {key: (.key | name), value}] | from_entries)
-  | to_entries[] | "\(.key)=\(.value)"' <<< "${selected}" | tr -d '\r')"
-while IFS= read -r pair; do
-  export "${pair%%=*}=${pair#*=}"
-done <<< "${contract}"
-MANYLINUX_IMAGE="$(yq -r '.manylinux_image' "${cells}" | tr -d '\r')"
-export MANYLINUX_IMAGE
-
-case "${PLATFORM:-}" in
+platform="$(jq -r '.cell.platform // .pins.PLATFORM // ""' <<< "${selected}" | tr -d '\r')"
+case "${platform}" in
   manylinux_*_x86_64) want="Linux x86_64" ;;
   macosx_*_arm64) want="macOS arm64" ;;
   win_amd64) want="Windows x86_64" ;;
-  *) fail 1 "cell ${id} has the platform '${PLATFORM:-}', which no computer builds." ;;
+  *) fail 1 "cell ${id} has the platform '${platform}', which no computer builds." ;;
 esac
 case "$(uname -s)" in
   Linux) host="Linux $(uname -m)" ;;
@@ -87,19 +68,45 @@ if [ "${LILBEE_DEV:-0}" = 1 ]; then
 else
   ref="$(bash "${root}/scripts/lilbee_ref.sh" "${root}/LILBEE_REF")"
   tag="$(sed -n 's/^tag=//p' <<< "${ref}")"
+  fetch_ref="$(sed -n 's/^ref=//p' <<< "${ref}")"
   commit="$(sed -n 's/^commit=//p' <<< "${ref}")"
   if [ -n "${LILBEE_DIR:-}" ]; then
     tree="${LILBEE_DIR}"
   else
     mkdir -p "${root}/.work"
     tree="$(mktemp -d "${root}/.work/lilbee-${commit}.XXXXXX")"
-    git clone --quiet --depth 1 --branch "${tag}" "${LILBEE_REPO:-https://github.com/tobocop2/lilbee}" "${tree}"
+    git init --quiet "${tree}"
+    git -C "${tree}" fetch --quiet --depth 1 "${LILBEE_REPO:-https://github.com/tobocop2/lilbee}" "${fetch_ref}"
+    git -C "${tree}" checkout --quiet FETCH_HEAD
   fi
   [ "$(git -C "${tree}" rev-parse HEAD)" = "${commit}" ] || fail 1 "${tree} is not at commit ${commit} of the lilbee tag ${tag}."
   changed="$(git -C "${tree}" status --porcelain && git -C "${tree}" status --porcelain --ignored -- packaging)"
   [ -z "${changed}" ] || fail 1 "${tree} has files that the lilbee tag ${tag} does not hold. Use a fresh checkout:
 ${changed}"
 fi
+
+# The name that scripts/plan.sh looks up in the releases to skip a published cell. The recipe must write it.
+# shellcheck source=scripts/pack_name.bash
+source "${root}/scripts/pack_name.bash"
+lilbee_pins="$(bash "${root}/scripts/lilbee_pins.sh" "${tree}")"
+selected="$(jq -c --argjson lilbee "${lilbee_pins}" '.pins += $lilbee[.engine]' <<< "${selected}" | tr -d '\r')"
+archive="$(jq -r "${PACK_NAME_JQ}"' .pins as $pins | .cell | pack_name($engine; $pins)' \
+  --arg engine "${engine}" <<< "${selected}" | tr -d '\r')"
+
+# A key that only other cells of the engine have is empty, as it is in a job matrix.
+# CC names the C compiler and OS the operating system in many tools, so those keys keep other names.
+contract="$(jq -r '
+  def name: {license: "LICENSE_TERMS", cc: "CUDA_CC"}[.] // ascii_upcase;
+  (.keys - ["cell", "runner", "timeout", "os"]) as $keys
+  | ([$keys[] | {key: name, value: ""}] | from_entries)
+    + .pins
+    + ([.cell | to_entries[] | select(.key as $key | $keys | index($key)) | {key: (.key | name), value}] | from_entries)
+  | to_entries[] | "\(.key)=\(.value)"' <<< "${selected}" | tr -d '\r')"
+while IFS= read -r pair; do
+  export "${pair%%=*}=${pair#*=}"
+done <<< "${contract}"
+MANYLINUX_IMAGE="$(yq -r '.manylinux_image' "${cells}" | tr -d '\r')"
+export MANYLINUX_IMAGE
 
 recipe="tools/wheel-build/pack_${engine}.sh"
 [ -f "${tree}/${recipe}" ] || fail 1 "the lilbee tree ${tree} has no ${recipe}."
@@ -110,10 +117,10 @@ mkdir -p "${out}"
 (cd "${tree}" && OUT="${out}" bash "${recipe}")
 
 shopt -s nullglob
-built=("${out}"/lilbee_engine_*.whl)
+built=("${out}"/*.tar.gz "${out}"/*.zip)
 shopt -u nullglob
-if [ "${#built[@]}" -ne 1 ] || [ "${built[0]}" != "${out}/${wheel}" ]; then
-  fail 1 "the recipe of ${id} wrote [${built[*]##*/}], and the plan names ${wheel}, so a run would not skip the cell once it is published. Correct the cell or scripts/wheel_name.bash."
+if [ "${#built[@]}" -ne 1 ] || [ "${built[0]}" != "${out}/${archive}" ]; then
+  fail 1 "the recipe of ${id} wrote [${built[*]##*/}], and the plan names ${archive}, so a run would not skip the cell once it is published. Correct the cell or scripts/pack_name.bash."
 fi
 
 sha256="sha256sum"

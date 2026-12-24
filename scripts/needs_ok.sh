@@ -7,9 +7,9 @@
 # job named cell, and every other engine in the job of its own name.
 # A job whose list is empty is skipped on purpose, so skipped is allowed there.
 # A cancelled or failed job blocks the publish: a cancelled job is not a failure to GitHub, and
-# the "failure" test of the job condition let a run publish 8 of 9 wheels.
+# the "failure" test of the job condition let a run publish 8 of 9 packs.
 # A job that the plan gave cells must be success, so such a job that GitHub skipped blocks the publish too.
-# A plan that gives no job a cell blocks the publish, because the run built no wheel. A job that the plan gave
+# A plan that gives no job a cell blocks the publish, because the run built no pack. A job that the plan gave
 # cells and that the needs do not list blocks it too.
 
 set -euo pipefail

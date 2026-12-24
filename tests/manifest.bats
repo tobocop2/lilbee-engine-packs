@@ -4,8 +4,8 @@
 
 load helpers
 
-ONE="lilbee_engine_tei-1-1.cpu-py3-none-win_amd64.whl"
-TWO="lilbee_engine_tei-1-1.cuda_sm80-py3-none-manylinux_2_34_x86_64.whl"
+ONE="tei-1.0-1-windows-x86_64-cpu.zip"
+TWO="tei-1.0-1-linux-x86_64-cuda-sm80.tar.gz"
 
 setup() {
   use_stubs gh
@@ -19,7 +19,15 @@ setup() {
   : > "${BATS_TEST_TMPDIR}/packs/${ONE}"
   : > "${BATS_TEST_TMPDIR}/packs/${TWO}"
   export STUB_GH_ASSETS="${BATS_TEST_TMPDIR}/assets"
-  printf '%s\n' "${TWO}" "${ONE}" > "${STUB_GH_ASSETS}"
+  assets "${TWO}" "${ONE}"
+}
+
+# assets <name>...: the draft holds these assets, each with the digest of an empty file.
+assets() {
+  local empty
+  empty="$(sha256sum < /dev/null)"
+  printf '%s\n' "$@" | jq -R --arg digest "sha256:${empty%% *}" '{name: ., digest: $digest}' \
+    | jq -s '{assets: .}' > "${STUB_GH_ASSETS}"
 }
 
 manifest() {
@@ -54,13 +62,40 @@ manifest() {
 @test "a draft that lacks a pack of the folder, or holds one more, is not published" {
   export STUB_GH_ALLOW_WRITE=1
   local held
-  for held in "${ONE}" "${ONE} ${TWO} lilbee_engine_tei-1-2.cpu-py3-none-win_amd64.whl"; do
+  for held in "${ONE}" "${ONE} ${TWO} tei-1.0-2-windows-x86_64-cpu.zip"; do
     # shellcheck disable=SC2086
-    printf '%s\n' ${held} > "${STUB_GH_ASSETS}"
+    assets ${held}
     manifest
     [ "$status" -eq 1 ]
     [[ "$output" == *"does not hold exactly the packs of"* ]]
   done
+  run grep -E '^release (upload|edit)' "${STUB_GH_LOG}"
+  [ "$status" -eq 1 ]
+}
+
+@test "a draft that holds an asset that is no pack archive and no manifest is not published" {
+  export STUB_GH_ALLOW_WRITE=1
+  assets "${ONE}" "${TWO}" notes.txt
+  manifest
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"does not hold exactly the packs of"* ]]
+  run grep -E '^release (upload|edit)' "${STUB_GH_LOG}"
+  [ "$status" -eq 1 ]
+}
+
+@test "a manifest that the draft already holds is not counted as an extra asset" {
+  export STUB_GH_ALLOW_WRITE=1
+  assets "${ONE}" "${TWO}" engine-manifest.json
+  manifest
+  [ "$status" -eq 0 ]
+}
+
+@test "a draft asset whose digest differs from the local file is not published" {
+  export STUB_GH_ALLOW_WRITE=1
+  echo changed > "${BATS_TEST_TMPDIR}/packs/${ONE}"
+  manifest
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"holds another digest for ${ONE}"* ]]
   run grep -E '^release (upload|edit)' "${STUB_GH_LOG}"
   [ "$status" -eq 1 ]
 }

@@ -9,61 +9,70 @@ setup() {
   use_stubs uname
   PACKS="${BATS_TEST_TMPDIR}/packs"
   mkdir -p "${PACKS}/scripts"
-  cp "${REPO_ROOT}/scripts/pack.sh" "${REPO_ROOT}/scripts/lilbee_ref.sh" "${REPO_ROOT}/scripts/wheel_name.bash" \
-    "${PACKS}/scripts/"
+  cp "${REPO_ROOT}/scripts/pack.sh" "${REPO_ROOT}/scripts/lilbee_ref.sh" "${REPO_ROOT}/scripts/pack_name.bash" \
+    "${REPO_ROOT}/scripts/lilbee_pins.sh" "${PACKS}/scripts/"
   SCRIPT="${PACKS}/scripts/pack.sh"
   echo pin-9 > "${PACKS}/LILBEE_REF"
   cat > "${PACKS}/cells.yml" <<'YML'
 manylinux_image: quay.io/pypa/x@sha256:abc
 engines:
   mistralrs:
-    pins: {MISTRALRS_TAG: v0.9.5, MACOSX_DEPLOYMENT_TARGET: '14.0'}
+    pins: {MACOSX_DEPLOYMENT_TARGET: '14.0'}
     cells:
       - {cell: mistralrs-linux, build_number: 2, backend: cpu, runner: ubuntu-22.04, platform: manylinux_2_35_x86_64, rust_target: t, timeout: 60}
       - {cell: mistralrs-mac, build_number: 2, backend: metal, runner: macos-15, platform: macosx_11_0_arm64, rust_features: metal, timeout: 45}
       - {cell: mistralrs-win, build_number: 2, backend: cpu, runner: windows-2022, platform: win_amd64, timeout: 45}
   llama:
-    pins: {UPSTREAM_TAG: b1, WHEEL_VERSION: 1.1.1}
+    pins: {}
     cells:
       - {cell: linux-cpu, backend: cpu, platform: manylinux_2_34_x86_64, license: MIT AND BSD, build_number: 3}
   ik:
-    pins: {UPSTREAM_COMMIT: 13cffc006b82e03e4d89cbb8c7327f0255ae3d18, PLATFORM: manylinux_2_34_x86_64}
+    pins: {PLATFORM: manylinux_2_34_x86_64}
     cells:
       - {cell: linux-cpu, backend: cpu, build_number: 4}
   tei:
-    pins: {TEI_TAG: v1, WHEEL_VERSION: '1.0'}
+    pins: {}
     cells:
       - {cell: tei-linux, build_number: 1, os: linux, cc: '80', backend: cuda-sm80, platform: manylinux_2_34_x86_64}
 YML
   export LILBEE_REPO="${BATS_TEST_TMPDIR}/lilbee-origin"
   mkdir -p "${LILBEE_REPO}/tools/wheel-build" "${LILBEE_REPO}/packaging"
-  # Each stand-in recipe writes its variables, and the wheel that the recipe of its engine names from them.
-  local recipe
+  stand_in_pins "${LILBEE_REPO}"
+  # Each stand-in recipe writes its variables, and the archive that the recipe of its engine names from them.
+  local recipe names
+  names="$(cat <<'SH'
+case "${PLATFORM}" in
+  manylinux_*) system=linux-x86_64; ext=tar.gz ;;
+  macosx_*) system=macos-arm64; ext=tar.gz ;;
+  win_amd64) system=windows-x86_64; ext=zip ;;
+esac
+SH
+)"
   recipe="$(cat <<'SH'
 env > "${OUT}/env.txt"; pwd > "${OUT}/pwd.txt"; umask > "${OUT}/umask.txt"
-if [ -n "${MISTRALRS_TAG:-}" ]; then dist=lilbee_engine_mistral_rs; version="${MISTRALRS_TAG#v}"
-elif [ -n "${UPSTREAM_COMMIT:-}" ]; then dist=lilbee_engine_ik_llama_cpp; version="0+git${UPSTREAM_COMMIT:0:12}"
-elif [ -n "${TEI_TAG:-}" ]; then dist=lilbee_engine_tei; version="${WHEEL_VERSION}"
-else dist=lilbee_engine_llama_cpp; version="${WHEEL_VERSION}"; fi
-: > "${OUT}/${dist}-${version}-${BUILD_NUMBER}.${BACKEND//-/_}-py3-none-${PLATFORM}.whl"
+if [ -n "${MISTRALRS_TAG:-}" ]; then engine=mistral.rs; version="${MISTRALRS_TAG#v}"
+elif [ -n "${UPSTREAM_COMMIT:-}" ]; then engine=ik_llama.cpp; version="0+git${UPSTREAM_COMMIT:0:12}"
+elif [ -n "${TEI_TAG:-}" ]; then engine=tei; version="${TEI_TAG#v}"
+else engine=llama.cpp; version="${PACK_VERSION}"; fi
+: > "${OUT}/${engine}-${version}-${BUILD_NUMBER}-${system}-${BACKEND}.${ext}"
 [ ! -e fail ]
 SH
 )"
   local engine
   for engine in mistralrs ik tei; do
-    printf '%s\n' "${recipe}" > "${LILBEE_REPO}/tools/wheel-build/pack_${engine}.sh"
+    printf '%s\n' "${names}" "${recipe}" > "${LILBEE_REPO}/tools/wheel-build/pack_${engine}.sh"
   done
-  # The mlx recipe takes its version from MLX_LM_VERSION of engines/mlx.env in lilbee (0.32.2 at the pinned tag),
-  # not from cells.yml.
-  printf '%s\n' ': > "${OUT}/lilbee_engine_mlx-0.32.2-${BUILD_NUMBER}.${BACKEND}-py3-none-${PLATFORM}.whl"' \
+  # The stand-ins for mlx, ovms and lemonade write their own version, so a pin file that differs fails the pack.
+  printf '%s\n' "${names}" ': > "${OUT}/mlx-0.32.2-${BUILD_NUMBER}-${system}-${BACKEND}.${ext}"' \
     > "${LILBEE_REPO}/tools/wheel-build/pack_mlx.sh"
-  # The ovms recipe takes its version from OVMS_VERSION of engines/ovms.env in lilbee (2026.4.1 at the pinned tag).
-  printf '%s\n' ': > "${OUT}/lilbee_engine_ovms-2026.4.1-${BUILD_NUMBER}.${BACKEND}-py3-none-${PLATFORM}.whl"' \
+  printf '%s\n' "${names}" ': > "${OUT}/ovms-2026.4.1-${BUILD_NUMBER}-${system}-${BACKEND}.${ext}"' \
     > "${LILBEE_REPO}/tools/wheel-build/pack_ovms.sh"
+  printf '%s\n' "${names}" ': > "${OUT}/lemonade-2026.44.1-${BUILD_NUMBER}-${system}-${BACKEND}.${ext}"' \
+    > "${LILBEE_REPO}/tools/wheel-build/pack_lemonade.sh"
   echo 'dist/' > "${LILBEE_REPO}/.gitignore"
   echo wheel > "${LILBEE_REPO}/packaging/project"
   git -C "${LILBEE_REPO}" init -q -b main
-  git -C "${LILBEE_REPO}" add .gitignore packaging tools
+  git -C "${LILBEE_REPO}" add .gitignore packaging tools engines engine-versions.env
   commit "first"
   git -C "${LILBEE_REPO}" tag pin-9
   COMMIT="$(git -C "${LILBEE_REPO}" rev-parse HEAD)"
@@ -88,6 +97,14 @@ value() {  # key
   run bash "${SCRIPT}" mistralrs-linux
   [ "$status" -eq 0 ]
   [[ "$(cat "${PACKS}/dist/mistralrs-linux/pwd.txt")" == "${PACKS}/.work/lilbee-${COMMIT}."* ]]
+  [ "$(git -C "${PACKS}"/.work/lilbee-* rev-parse HEAD)" = "${COMMIT}" ]
+}
+
+@test "a commit in LILBEE_REF is fetched and built" {
+  echo "${COMMIT}" > "${PACKS}/LILBEE_REF"
+  commit "second"
+  run bash "${SCRIPT}" mistralrs-linux
+  [ "$status" -eq 0 ]
   [ "$(git -C "${PACKS}"/.work/lilbee-* rev-parse HEAD)" = "${COMMIT}" ]
 }
 
@@ -279,7 +296,7 @@ value() {  # key
   [[ "$output" == *"holds files of an earlier build"* ]]
 }
 
-# recipe_writes <wheel>...: the mistralrs recipe of the stand-in writes these wheels and no other.
+# recipe_writes <archive>...: the mistralrs recipe of the stand-in writes these archives and no other.
 recipe_writes() {
   local name line='env > "${OUT}/env.txt"'
   for name in "$@"; do line+="; : > \"\${OUT}/${name}\""; done
@@ -289,30 +306,29 @@ recipe_writes() {
   git -C "${LILBEE_REPO}" tag -f pin-9
 }
 
-@test "the wheel that the recipe writes has the name of the rule" {
+@test "the archive that the recipe writes has the name of the rule" {
   run bash "${SCRIPT}" mistralrs-linux
   [ "$status" -eq 0 ]
-  [ -e "${PACKS}/dist/mistralrs-linux/lilbee_engine_mistral_rs-0.9.5-2.cpu-py3-none-manylinux_2_35_x86_64.whl" ]
+  [ -e "${PACKS}/dist/mistralrs-linux/mistral.rs-0.9.5-2-linux-x86_64-cpu.tar.gz" ]
 }
 
-@test "a recipe that writes another wheel name fails and names both names" {
-  recipe_writes lilbee_engine_mistral_rs-0.9.5-3.cpu-py3-none-manylinux_2_35_x86_64.whl
+@test "a recipe that writes another archive name fails and names both names" {
+  recipe_writes mistral.rs-0.9.5-3-linux-x86_64-cpu.tar.gz
   run bash "${SCRIPT}" mistralrs-linux
   [ "$status" -eq 1 ]
-  [[ "$output" == *"wrote [lilbee_engine_mistral_rs-0.9.5-3.cpu-py3-none-manylinux_2_35_x86_64.whl]"* ]]
-  [[ "$output" == *"the plan names lilbee_engine_mistral_rs-0.9.5-2.cpu-py3-none-manylinux_2_35_x86_64.whl"* ]]
+  [[ "$output" == *"wrote [mistral.rs-0.9.5-3-linux-x86_64-cpu.tar.gz]"* ]]
+  [[ "$output" == *"the plan names mistral.rs-0.9.5-2-linux-x86_64-cpu.tar.gz"* ]]
 }
 
-@test "a recipe that writes no wheel fails" {
+@test "a recipe that writes no archive fails" {
   recipe_writes
   run bash "${SCRIPT}" mistralrs-linux
   [ "$status" -eq 1 ]
   [[ "$output" == *"wrote []"* ]]
 }
 
-@test "a recipe that writes a second wheel beside the named one fails" {
-  recipe_writes lilbee_engine_mistral_rs-0.9.5-2.cpu-py3-none-manylinux_2_35_x86_64.whl \
-    lilbee_engine_mistral_rs-0.9.5-2.cuda_sm80-py3-none-manylinux_2_35_x86_64.whl
+@test "a recipe that writes a second archive beside the named one fails" {
+  recipe_writes mistral.rs-0.9.5-2-linux-x86_64-cpu.tar.gz mistral.rs-0.9.5-2-linux-x86_64-cuda-sm80.tar.gz
   run bash "${SCRIPT}" mistralrs-linux
   [ "$status" -eq 1 ]
   [[ "$output" == *"the plan names"* ]]
@@ -326,47 +342,88 @@ recipe_writes() {
   [ ! -e "${PACKS}/dist/mistralrs-linux" ]
 }
 
-@test "the mlx cell of cells.yml names the wheel that the mlx recipe writes" {
+# pin_file <file> <line>: the stand-in tag holds this line as the whole pin file.
+pin_file() {
+  printf '%s\n' "$2" > "${LILBEE_REPO}/$1"
+  git -C "${LILBEE_REPO}" add "$1"
+  commit "pin"
+  git -C "${LILBEE_REPO}" tag -f pin-9
+}
+
+@test "the mlx cell of cells.yml names the archive that the mlx recipe writes" {
   cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
   STUB_UNAME_S=Darwin STUB_UNAME_M=arm64 run bash "${SCRIPT}" mlx-macos-arm64-metal
   [ "$status" -eq 0 ]
-  [ -e "${PACKS}/dist/mlx-macos-arm64-metal/lilbee_engine_mlx-0.32.2-3.metal-py3-none-macosx_14_0_arm64.whl" ]
+  [ -e "${PACKS}/dist/mlx-macos-arm64-metal/mlx-0.32.2-3-macos-arm64-metal.tar.gz" ]
 }
 
-@test "an mlx WHEEL_VERSION that is not the version of the recipe fails the pack" {
+@test "an mlx pin file that is not the version of the recipe fails the pack" {
+  pin_file engines/mlx.env MLX_LM_VERSION=0.32.1
   cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
-  yq -i '.engines.mlx.pins.WHEEL_VERSION = "0.32.1"' "${PACKS}/cells.yml"
   STUB_UNAME_S=Darwin STUB_UNAME_M=arm64 run bash "${SCRIPT}" mlx-macos-arm64-metal
   [ "$status" -eq 1 ]
-  [[ "$output" == *"the plan names lilbee_engine_mlx-0.32.1-3.metal-py3-none-macosx_14_0_arm64.whl"* ]]
+  [[ "$output" == *"the plan names mlx-0.32.1-3-macos-arm64-metal.tar.gz"* ]]
 }
 
-@test "the ovms cell of cells.yml names the wheel that the ovms recipe writes" {
+@test "the ovms cell of cells.yml names the archive that the ovms recipe writes" {
   cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
   run bash "${SCRIPT}" ovms-linux-x86_64-openvino
   [ "$status" -eq 0 ]
-  [ -e "${PACKS}/dist/ovms-linux-x86_64-openvino/lilbee_engine_ovms-2026.4.1-1.openvino-py3-none-manylinux_2_35_x86_64.whl" ]
+  [ -e "${PACKS}/dist/ovms-linux-x86_64-openvino/ovms-2026.4.1-1-linux-x86_64-openvino.tar.gz" ]
 }
 
-@test "the ovms Windows cell of cells.yml names the wheel that the ovms recipe writes, and builds on Windows only" {
+@test "the ovms Windows cell of cells.yml names a zip, and builds on Windows only" {
   cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
   run bash "${SCRIPT}" ovms-windows-x86_64-openvino
   [ "$status" -eq 2 ]
   [[ "$output" == *"cell ovms-windows-x86_64-openvino needs Windows x86_64; this computer is Linux x86_64"* ]]
   STUB_UNAME_S=MINGW64_NT-10.0-20348 run bash "${SCRIPT}" ovms-windows-x86_64-openvino
   [ "$status" -eq 0 ]
-  [ -e "${PACKS}/dist/ovms-windows-x86_64-openvino/lilbee_engine_ovms-2026.4.1-1.openvino-py3-none-win_amd64.whl" ]
+  [ -e "${PACKS}/dist/ovms-windows-x86_64-openvino/ovms-2026.4.1-1-windows-x86_64-openvino.zip" ]
 }
 
-@test "an ovms WHEEL_VERSION that is not the version of the recipe fails the pack" {
+@test "an ovms pin file that is not the version of the recipe fails the pack" {
+  pin_file engines/ovms.env OVMS_VERSION=2026.4.0
   cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
-  yq -i '.engines.ovms.pins.WHEEL_VERSION = "2026.4.0"' "${PACKS}/cells.yml"
   run bash "${SCRIPT}" ovms-linux-x86_64-openvino
   [ "$status" -eq 1 ]
-  [[ "$output" == *"the plan names lilbee_engine_ovms-2026.4.0-1.openvino-py3-none-manylinux_2_35_x86_64.whl"* ]]
+  [[ "$output" == *"the plan names ovms-2026.4.0-1-linux-x86_64-openvino.tar.gz"* ]]
 }
 
-# llama_recipe: the llama recipe of the stand-in writes the wheel that its pins and cell name.
+@test "a tag without a pin key fails before the recipe runs" {
+  pin_file engines/mistralrs.env MISTRALRS_REPO=a/b
+  run bash "${SCRIPT}" mistralrs-linux
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"has no MISTRALRS_TAG"* ]]
+  [ ! -e "${PACKS}/dist/mistralrs-linux" ]
+}
+
+@test "the lemonade cell of cells.yml names the archive that the lemonade recipe writes" {
+  cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
+  run bash "${SCRIPT}" lemonade-linux-x86_64-npu
+  [ "$status" -eq 0 ]
+  [ -e "${PACKS}/dist/lemonade-linux-x86_64-npu/lemonade-2026.44.1-1-linux-x86_64-npu.tar.gz" ]
+}
+
+@test "the lemonade Windows cell of cells.yml names a zip, and builds on Windows only" {
+  cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
+  run bash "${SCRIPT}" lemonade-windows-x86_64-npu
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"cell lemonade-windows-x86_64-npu needs Windows x86_64; this computer is Linux x86_64"* ]]
+  STUB_UNAME_S=MINGW64_NT-10.0-20348 run bash "${SCRIPT}" lemonade-windows-x86_64-npu
+  [ "$status" -eq 0 ]
+  [ -e "${PACKS}/dist/lemonade-windows-x86_64-npu/lemonade-2026.44.1-1-windows-x86_64-npu.zip" ]
+}
+
+@test "a lemonade pin file that is not the version of the recipe fails the pack" {
+  pin_file engines/lemonade.env LEMONADE_VERSION=2026.44.0
+  cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
+  run bash "${SCRIPT}" lemonade-linux-x86_64-npu
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"the plan names lemonade-2026.44.0-1-linux-x86_64-npu.tar.gz"* ]]
+}
+
+# llama_recipe: the llama recipe of the stand-in writes the archive that its pins and cell name.
 llama_recipe() {
   cp "${LILBEE_REPO}/tools/wheel-build/pack_ik.sh" "${LILBEE_REPO}/tools/wheel-build/pack_llama.sh"
   git -C "${LILBEE_REPO}" add tools/wheel-build/pack_llama.sh
@@ -374,28 +431,27 @@ llama_recipe() {
   git -C "${LILBEE_REPO}" tag -f pin-9
 }
 
-@test "the OpenVINO cell of cells.yml names the wheel that the llama recipe writes" {
+@test "the OpenVINO cell of cells.yml names the archive that the llama recipe writes" {
   llama_recipe
   cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
   run bash "${SCRIPT}" llama-linux-x86_64-openvino
   [ "$status" -eq 0 ]
-  [ -e "${PACKS}/dist/llama-linux-x86_64-openvino/lilbee_engine_llama_cpp-1.13614.1-2.openvino-py3-none-manylinux_2_34_x86_64.whl" ]
+  [ -e "${PACKS}/dist/llama-linux-x86_64-openvino/llama.cpp-1.13614.1-2-linux-x86_64-openvino.tar.gz" ]
   grep -qx 'BACKEND=openvino' "${PACKS}/dist/llama-linux-x86_64-openvino/env.txt"
 }
 
-@test "a wheel of another build number fails the OpenVINO cell and names both wheels" {
-  llama_recipe
+@test "an archive of another build number fails the OpenVINO cell and names both archives" {
   cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
   yq -i '(.engines.llama.cells[] | select(.cell == "linux-x86_64-openvino") | .build_number) = 3' "${PACKS}/cells.yml"
-  printf '%s
-' ': > "${OUT}/lilbee_engine_llama_cpp-1.13614.1-2.openvino-py3-none-manylinux_2_34_x86_64.whl"'     > "${LILBEE_REPO}/tools/wheel-build/pack_llama.sh"
+  printf '%s\n' ': > "${OUT}/llama.cpp-1.13614.1-2-linux-x86_64-openvino.tar.gz"' \
+    > "${LILBEE_REPO}/tools/wheel-build/pack_llama.sh"
   git -C "${LILBEE_REPO}" add tools/wheel-build/pack_llama.sh
   commit "recipe"
   git -C "${LILBEE_REPO}" tag -f pin-9
   run bash "${SCRIPT}" llama-linux-x86_64-openvino
   [ "$status" -eq 1 ]
-  [[ "$output" == *"wrote [lilbee_engine_llama_cpp-1.13614.1-2.openvino-py3-none-manylinux_2_34_x86_64.whl]"* ]]
-  [[ "$output" == *"the plan names lilbee_engine_llama_cpp-1.13614.1-3.openvino-py3-none-manylinux_2_34_x86_64.whl"* ]]
+  [[ "$output" == *"wrote [llama.cpp-1.13614.1-2-linux-x86_64-openvino.tar.gz]"* ]]
+  [[ "$output" == *"the plan names llama.cpp-1.13614.1-3-linux-x86_64-openvino.tar.gz"* ]]
 }
 
 @test "every cell of cells.yml has one id" {
@@ -415,7 +471,7 @@ llama_recipe() {
   [ "$(yq -r '.engines.mistralrs.cells[] | select(.backend == "metal") | .cell + " " + .platform' "${REPO_ROOT}/cells.yml")" = "mistralrs-macos-arm64-metal macosx_15_0_arm64" ]
 }
 
-# The wheel check reads the target of the Metal libraries only. It cannot see a class that an older macOS lacks.
+# The pack check reads the target of the Metal libraries only. It cannot see a class that an older macOS lacks.
 @test "the tag of the Metal cell of mistral.rs is macOS 15 or later, because candle makes a residency set" {
   major="$(yq -r '.engines.mistralrs.cells[] | select(.backend == "metal") | .platform' "${REPO_ROOT}/cells.yml" | sed -n 's/^macosx_\([0-9][0-9]*\)_[0-9][0-9]*_arm64$/\1/p')"
   [ "${major}" -ge 15 ]
@@ -432,7 +488,7 @@ llama_recipe() {
 
 @test "the llama job is the checkouts, the disk steps, the tools and one step that builds and checks the pack" {
   local job='.jobs.cell' workflow="${REPO_ROOT}/.github/workflows/build-packs.yml"
-  [ "$(yq -r "[${job}.steps[] | .uses // .name] | @json" "${workflow}")" = '["actions/checkout@v7","actions/checkout@v7","Free disk space for the Vulkan and ROCm build","Free disk space for the CUDA build","Read the Go version","actions/setup-go@v7","actions/setup-python@v7","Install the pinned yq","Jimver/cuda-toolkit@b8bf9c6c28f8a92fbb04dcfcaee872e60c57462d","jakoch/install-vulkan-sdk-action@a1ad645e5ad5074820eecac037d488aa236da65c","Put the Vulkan loader on PATH","Build and check the pack","actions/upload-artifact@v7"]' ]
+  [ "$(yq -r "[${job}.steps[] | .uses // .name] | @json" "${workflow}")" = '["actions/checkout@v7","actions/checkout@v7","Free disk space for the Vulkan and ROCm build","Free disk space for the CUDA build","actions/setup-python@v7","Install the pinned yq","Jimver/cuda-toolkit@b8bf9c6c28f8a92fbb04dcfcaee872e60c57462d","jakoch/install-vulkan-sdk-action@a1ad645e5ad5074820eecac037d488aa236da65c","Put the Vulkan loader on PATH","Build and check the pack","actions/upload-artifact@v7"]' ]
   [ "$(yq -r "${job}.steps[] | select(.name == \"Build and check the pack\") | .run" "${workflow}")" = 'bash scripts/pack.sh "${CELL}"' ]
   [ "$(yq -r "${job}.steps[-2].name" "${workflow}")" = 'Build and check the pack' ]
   [ "$(yq -r "[${job}.steps[] | select(.\"working-directory\")] | length" "${workflow}")" -eq 0 ]
@@ -441,19 +497,6 @@ llama_recipe() {
   [ "$(yq -r "${job}.steps[1].with.ref" "${workflow}")" = '${{ needs.plan.outputs.lilbee_ref }}' ]
   [ "$(yq -r "${job}.steps[-1].with.name" "${workflow}")" = 'llama-pack-${{ matrix.cell }}' ]
   [ "$(yq -r "${job}.steps[-1].with.path" "${workflow}")" = 'dist/llama-${{ matrix.cell }}/*' ]
-}
-
-@test "the llama job installs the Go version of the lilbee tag" {
-  local job='.jobs.cell' workflow="${REPO_ROOT}/.github/workflows/build-packs.yml" script
-  script="$(yq -r "${job}.steps[] | select(.id == \"go\") | .run" "${workflow}")"
-  [ -n "${script}" ]
-  cd "${BATS_TEST_TMPDIR}"
-  mkdir lilbee
-  printf '%s\n' '# pins' 'ENGINE_GO_VERSION=1.2.3' 'ENGINE_OTHER=4' > lilbee/engine-versions.env
-  GITHUB_OUTPUT=out.txt run bash -c "${script}"
-  [ "$status" -eq 0 ]
-  [ "$(cat out.txt)" = version=1.2.3 ]
-  [ "$(yq -r "${job}.steps[] | select(.uses == \"actions/setup-go@v7\") | .with.go-version" "${workflow}")" = '${{ steps.go.outputs.version }}' ]
 }
 
 @test "a step of the llama job that fails fails the job, and only the disk, yq and Windows toolkit steps have a condition" {
@@ -473,12 +516,13 @@ llama_recipe() {
   UPSTREAM_REPO=ikawrakow/ik_llama.cpp EXTRA_ASSET=x run bash "${SCRIPT}" llama-linux-x86_64-cuda "${REPO_ROOT}/cells.yml"
   [ "$status" -eq 0 ]
   OUT_DIR="${PACKS}/dist/llama-linux-x86_64-cuda"
-  local key expected
-  for key in UPSTREAM_REPO UPSTREAM_TAG WHEEL_VERSION GO_LICENSES_VERSION MACOSX_DEPLOYMENT_TARGET; do
-    expected="$(yq -r ".engines.llama.pins.${key}" "${REPO_ROOT}/cells.yml")"
-    [[ "${expected}" =~ [0-9A-Za-z] ]]
-    [ "$(value "${key}")" = "${expected}" ]
-  done
+  local expected
+  [ "$(value UPSTREAM_REPO)" = tobocop2/llama.cpp ]
+  [ "$(value UPSTREAM_TAG)" = memory-1 ]
+  [ "$(value PACK_VERSION)" = 1.13614.1 ]
+  expected="$(yq -r '.engines.llama.pins.MACOSX_DEPLOYMENT_TARGET' "${REPO_ROOT}/cells.yml")"
+  [[ "${expected}" =~ ^[0-9]+\.[0-9]+$ ]]
+  [ "$(value MACOSX_DEPLOYMENT_TARGET)" = "${expected}" ]
   expected="$(yq -r '.engines.llama.cells[] | select(.cell == "linux-x86_64-cuda") | .build_number' "${REPO_ROOT}/cells.yml")"
   [[ "${expected}" =~ ^[0-9]+$ ]]
   [ "$(value BUILD_NUMBER)" = "${expected}" ]
@@ -591,13 +635,11 @@ echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"' ]
   [ "$status" -eq 0 ]
   OUT_DIR="${PACKS}/dist/ik-linux-x86_64-cuda"
   # Two failed calls are equal, so each expected value is read first and has its own form.
-  local commit number
-  commit="$(yq -r '.engines.ik.pins.UPSTREAM_COMMIT' "${REPO_ROOT}/cells.yml")"
-  [[ "${commit}" =~ ^[0-9a-f]{40}$ ]]
+  local number
   number="$(yq -r '.engines.ik.cells[] | select(.cell == "linux-x86_64-cuda") | .build_number' "${REPO_ROOT}/cells.yml")"
   [[ "${number}" =~ ^[0-9]+$ ]]
   [ "$(value UPSTREAM_REPO)" = ikawrakow/ik_llama.cpp ]
-  [ "$(value UPSTREAM_COMMIT)" = "${commit}" ]
+  [ "$(value UPSTREAM_COMMIT)" = 13cffc006b82e03e4d89cbb8c7327f0255ae3d18 ]
   [ "$(value PLATFORM)" = manylinux_2_34_x86_64 ]
   [ "$(value BACKEND)" = cuda ]
   [ "$(value BUILD_NUMBER)" = "${number}" ]

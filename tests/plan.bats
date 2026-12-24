@@ -14,33 +14,36 @@ setup() {
   PUBLISHED="${BATS_TEST_TMPDIR}/published.txt"
   export GITHUB_STEP_SUMMARY="${BATS_TEST_TMPDIR}/summary.md"
   : > "${PUBLISHED}"
+  export LILBEE_DIR="${BATS_TEST_TMPDIR}/lilbee"
+  stand_in_pins "${LILBEE_DIR}"
   cat > "${FIXTURE}" << 'EOF'
 engines:
   llama:
-    pins: {WHEEL_VERSION: 1.2.3}
+    pins: {}
     cells:
       - {cell: win-cpu, build_number: 4, backend: cpu, platform: win_amd64, timeout: 45}
       - {cell: linux-cpu, build_number: 3, backend: cpu, platform: manylinux_2_34_x86_64, build: source}
   mistralrs:
-    pins: {MISTRALRS_TAG: v0.9.5}
+    pins: {}
     cells:
       - {cell: mistralrs-linux, build_number: 2, backend: cuda-sm80, platform: manylinux_2_35_x86_64}
   tei:
-    pins: {WHEEL_VERSION: 1.9.4}
+    pins: {}
     cells:
       - {cell: tei-cpu, build_number: 1, backend: cpu, cc: '75', os: linux, platform: manylinux_2_34_x86_64}
   ik:
-    pins: {UPSTREAM_COMMIT: 13cffc006b82e03e4d89cbb8c7327f0255ae3d18, PLATFORM: manylinux_2_34_x86_64}
+    pins: {PLATFORM: manylinux_2_34_x86_64}
     cells:
       - {cell: linux-cpu, build_number: 4, backend: cpu}
   mlx:
-    pins: {WHEEL_VERSION: 0.32.2}
     cells:
       - {cell: macos-metal, build_number: 1, backend: metal, platform: macosx_14_0_arm64, license: MIT}
   ovms:
-    pins: {WHEEL_VERSION: 2026.4.1}
     cells:
       - {cell: linux-openvino, build_number: 1, backend: openvino, platform: manylinux_2_35_x86_64, license: Apache-2.0}
+  lemonade:
+    cells:
+      - {cell: linux-npu, build_number: 1, backend: npu, platform: manylinux_2_38_x86_64, license: Apache-2.0}
 EOF
 }
 
@@ -48,13 +51,13 @@ count() {  # engine
   jq -r --arg e "$1" '.[$e] | length' <<< "$output"
 }
 
-# published <wheel> <tag>: a release ships the wheel.
+# published <archive> <tag>: a release ships the archive.
 published() {
   printf '%s %s\n' "$1" "$2" >> "${PUBLISHED}"
 }
 
-IK_WHEEL="lilbee_engine_ik_llama_cpp-0+git13cffc006b82-4.cpu-py3-none-manylinux_2_34_x86_64.whl"
-WIN_WHEEL="lilbee_engine_llama_cpp-1.2.3-4.cpu-py3-none-win_amd64.whl"
+IK_PACK="ik_llama.cpp-0+git13cffc006b82-4-linux-x86_64-cpu.tar.gz"
+WIN_PACK="llama.cpp-1.13614.1-4-windows-x86_64-cpu.zip"
 
 @test "all selects every engine of the cells file" {
   run bash "${SCRIPT}" all "" "${CELLS}"
@@ -65,7 +68,8 @@ WIN_WHEEL="lilbee_engine_llama_cpp-1.2.3-4.cpu-py3-none-win_amd64.whl"
   [ "$(count ik)" -eq 2 ]
   [ "$(count mlx)" -eq 1 ]
   [ "$(count ovms)" -eq 2 ]
-  [ "$(jq -r 'keys_unsorted | join(" ")' <<< "$output")" = "llama mistralrs tei ik mlx ovms" ]
+  [ "$(count lemonade)" -eq 2 ]
+  [ "$(jq -r 'keys_unsorted | join(" ")' <<< "$output")" = "llama mistralrs tei ik mlx ovms lemonade" ]
 }
 
 @test "no argument means all" {
@@ -76,11 +80,11 @@ WIN_WHEEL="lilbee_engine_llama_cpp-1.2.3-4.cpu-py3-none-win_amd64.whl"
   [ "$(count tei)" -eq 9 ]
 }
 
-@test "all selects an engine that the cells file adds, which needs a distribution in the name rule" {
+@test "all selects an engine that the cells file adds, which needs a pack name in the name rule" {
   yq -i '.engines.extra = .engines.tei' "${FIXTURE}"
   run --separate-stderr bash "${SCRIPT}" all "" "${FIXTURE}"
   [ "$status" -ne 0 ]
-  [[ "$stderr" == *"the engine extra has no distribution in scripts/wheel_name.bash"* ]]
+  [[ "$stderr" == *"the engine extra has no pack name in scripts/pack_name.bash"* ]]
 }
 
 @test "a name selects that engine alone" {
@@ -102,13 +106,13 @@ WIN_WHEEL="lilbee_engine_llama_cpp-1.2.3-4.cpu-py3-none-win_amd64.whl"
 @test "an unknown engine fails and names the engines of the cells file" {
   run bash "${SCRIPT}" openvino "" "${CELLS}"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"unknown engine 'openvino'. Use all, llama, mistralrs, tei, ik, mlx, ovms."* ]]
+  [[ "$output" == *"unknown engine 'openvino'. Use all, llama, mistralrs, tei, ik, mlx, ovms, lemonade."* ]]
 }
 
 @test "the output for a fixture is exactly the expected JSON" {
   run bash "${SCRIPT}" all "" "${FIXTURE}"
   [ "$status" -eq 0 ]
-  [ "$output" = '{"llama":[{"cell":"win-cpu","build_number":4,"backend":"cpu","platform":"win_amd64","timeout":45},{"cell":"linux-cpu","build_number":3,"backend":"cpu","platform":"manylinux_2_34_x86_64","build":"source"}],"mistralrs":[{"cell":"mistralrs-linux","build_number":2,"backend":"cuda-sm80","platform":"manylinux_2_35_x86_64"}],"tei":[{"cell":"tei-cpu","build_number":1,"backend":"cpu","cc":"75","os":"linux","platform":"manylinux_2_34_x86_64"}],"ik":[{"cell":"linux-cpu","build_number":4,"backend":"cpu"}],"mlx":[{"cell":"macos-metal","build_number":1,"backend":"metal","platform":"macosx_14_0_arm64","license":"MIT"}],"ovms":[{"cell":"linux-openvino","build_number":1,"backend":"openvino","platform":"manylinux_2_35_x86_64","license":"Apache-2.0"}]}' ]
+  [ "$output" = '{"llama":[{"cell":"win-cpu","build_number":4,"backend":"cpu","platform":"win_amd64","timeout":45},{"cell":"linux-cpu","build_number":3,"backend":"cpu","platform":"manylinux_2_34_x86_64","build":"source"}],"mistralrs":[{"cell":"mistralrs-linux","build_number":2,"backend":"cuda-sm80","platform":"manylinux_2_35_x86_64"}],"tei":[{"cell":"tei-cpu","build_number":1,"backend":"cpu","cc":"75","os":"linux","platform":"manylinux_2_34_x86_64"}],"ik":[{"cell":"linux-cpu","build_number":4,"backend":"cpu"}],"mlx":[{"cell":"macos-metal","build_number":1,"backend":"metal","platform":"macosx_14_0_arm64","license":"MIT"}],"ovms":[{"cell":"linux-openvino","build_number":1,"backend":"openvino","platform":"manylinux_2_35_x86_64","license":"Apache-2.0"}],"lemonade":[{"cell":"linux-npu","build_number":1,"backend":"npu","platform":"manylinux_2_38_x86_64","license":"Apache-2.0"}]}' ]
 }
 
 @test "a value that is a string in the file stays a string" {
@@ -185,19 +189,19 @@ WIN_WHEEL="lilbee_engine_llama_cpp-1.2.3-4.cpu-py3-none-win_amd64.whl"
 }
 
 @test "a published cell is dropped, and stderr and the step summary name it and its release" {
-  published "${IK_WHEEL}" engine-packs-20261119-ik
+  published "${IK_PACK}" engine-packs-20261119-ik
   run --separate-stderr bash "${SCRIPT}" all "" "${FIXTURE}" "${PUBLISHED}"
   [ "$status" -eq 0 ]
   [ "$(count ik)" -eq 0 ]
   [ "$(count llama)" -eq 2 ]
   [ "$(count mistralrs)" -eq 1 ]
   [ "$(count tei)" -eq 1 ]
-  [[ "$stderr" == *"ik-linux-cpu: ${IK_WHEEL} is in the release engine-packs-20261119-ik"* ]]
-  grep -qxF -- "- ik-linux-cpu: ${IK_WHEEL} is in the release engine-packs-20261119-ik" "${GITHUB_STEP_SUMMARY}"
+  [[ "$stderr" == *"ik-linux-cpu: ${IK_PACK} is in the release engine-packs-20261119-ik"* ]]
+  grep -qxF -- "- ik-linux-cpu: ${IK_PACK} is in the release engine-packs-20261119-ik" "${GITHUB_STEP_SUMMARY}"
 }
 
-@test "a cell one build above its published wheel is kept" {
-  published "${IK_WHEEL/-4.cpu-/-3.cpu-}" engine-packs-20261119-ik
+@test "a cell one build above its published archive is kept" {
+  published "${IK_PACK/-4-linux/-3-linux}" engine-packs-20261119-ik
   run --separate-stderr bash "${SCRIPT}" ik "" "${FIXTURE}" "${PUBLISHED}"
   [ "$status" -eq 0 ]
   [ "$(count ik)" -eq 1 ]
@@ -205,44 +209,45 @@ WIN_WHEEL="lilbee_engine_llama_cpp-1.2.3-4.cpu-py3-none-win_amd64.whl"
   [ ! -s "${GITHUB_STEP_SUMMARY}" ]
 }
 
-@test "a name that is not a wheel of a cell drops nothing" {
-  published "${IK_WHEEL}.sha256" engine-packs-1
-  published "x${WIN_WHEEL}" engine-packs-1
+@test "a name that is not an archive of a cell drops nothing" {
+  published "${IK_PACK}.sha256" engine-packs-1
+  published "x${WIN_PACK}" engine-packs-1
   run --separate-stderr bash "${SCRIPT}" all "" "${FIXTURE}" "${PUBLISHED}"
   [ "$status" -eq 0 ]
   [ "$(count ik)" -eq 1 ]
   [ "$(count llama)" -eq 2 ]
 }
 
-@test "each engine gets the wheel name of its own rule" {
-  published "${WIN_WHEEL}" r1
-  published lilbee_engine_llama_cpp-1.2.3-3.cpu-py3-none-manylinux_2_34_x86_64.whl r1
-  published lilbee_engine_mistral_rs-0.9.5-2.cuda_sm80-py3-none-manylinux_2_35_x86_64.whl r2
-  published lilbee_engine_tei-1.9.4-1.cpu-py3-none-manylinux_2_34_x86_64.whl r3
-  published "${IK_WHEEL}" r4
-  published lilbee_engine_mlx-0.32.2-1.metal-py3-none-macosx_14_0_arm64.whl r5
-  published lilbee_engine_ovms-2026.4.1-1.openvino-py3-none-manylinux_2_35_x86_64.whl r6
+@test "each engine gets the archive name of its own rule" {
+  published "${WIN_PACK}" r1
+  published llama.cpp-1.13614.1-3-linux-x86_64-cpu.tar.gz r1
+  published mistral.rs-0.9.5-2-linux-x86_64-cuda-sm80.tar.gz r2
+  published tei-1.9.4-1-linux-x86_64-cpu.tar.gz r3
+  published "${IK_PACK}" r4
+  published mlx-0.32.2-1-macos-arm64-metal.tar.gz r5
+  published ovms-2026.4.1-1-linux-x86_64-openvino.tar.gz r6
+  published lemonade-2026.44.1-1-linux-x86_64-npu.tar.gz r7
   run --separate-stderr bash "${SCRIPT}" all "" "${FIXTURE}" "${PUBLISHED}"
   [ "$status" -eq 0 ]
-  [ "$output" = '{"llama":[],"mistralrs":[],"tei":[],"ik":[],"mlx":[],"ovms":[]}' ]
-  [ "$(grep -c ' is in the release ' <<< "$stderr")" -eq 7 ]
+  [ "$output" = '{"llama":[],"mistralrs":[],"tei":[],"ik":[],"mlx":[],"ovms":[],"lemonade":[]}' ]
+  [ "$(grep -c ' is in the release ' <<< "$stderr")" -eq 8 ]
 }
 
 @test "a run whose every cell is published plans no cell and does not fail" {
   run --separate-stderr bash "${SCRIPT}" ik "" "${FIXTURE}" "${PUBLISHED}"
   [ "$status" -eq 0 ]
-  published "${IK_WHEEL}" r4
+  published "${IK_PACK}" r4
   run --separate-stderr bash "${SCRIPT}" ik "" "${FIXTURE}" "${PUBLISHED}"
   [ "$status" -eq 0 ]
   [ "$(count ik)" -eq 0 ]
 }
 
 @test "a run that names a published cell fails and asks for a new build number" {
-  published "${IK_WHEEL}" engine-packs-20261119-ik
+  published "${IK_PACK}" engine-packs-20261119-ik
   run --separate-stderr bash "${SCRIPT}" ik ik-linux-cpu "${FIXTURE}" "${PUBLISHED}"
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"Raise its build number."* ]]
-  [[ "$stderr" == *"ik-linux-cpu: ${IK_WHEEL} is in the release engine-packs-20261119-ik"* ]]
+  [[ "$stderr" == *"ik-linux-cpu: ${IK_PACK} is in the release engine-packs-20261119-ik"* ]]
   [ -z "$output" ]
 }
 
@@ -265,9 +270,23 @@ WIN_WHEEL="lilbee_engine_llama_cpp-1.2.3-4.cpu-py3-none-win_amd64.whl"
   [[ "$stderr" == *"the cell linux-cpu of ik has no platform"* ]]
 }
 
-@test "an engine with no version pin fails" {
-  yq -i 'del(.engines.tei.pins.WHEEL_VERSION)' "${FIXTURE}"
+@test "a lilbee tree without a pin key fails the plan" {
+  : > "${LILBEE_DIR}/engines/tei.env"
   run --separate-stderr bash "${SCRIPT}" tei "" "${FIXTURE}"
   [ "$status" -ne 0 ]
-  [[ "$stderr" == *"the engine tei has no WHEEL_VERSION, MISTRALRS_TAG or UPSTREAM_COMMIT pin"* ]]
+  [[ "$stderr" == *"engines/tei.env has no TEI_REPO"* ]]
+}
+
+@test "a plan without LILBEE_DIR fails" {
+  unset LILBEE_DIR
+  run --separate-stderr bash "${SCRIPT}" all "" "${FIXTURE}"
+  [ "$status" -ne 0 ]
+  [[ "$stderr" == *"set LILBEE_DIR"* ]]
+}
+
+@test "a cell with a platform that no archive name has fails" {
+  yq -i '.engines.tei.cells[0].platform = "linux_riscv64"' "${FIXTURE}"
+  run --separate-stderr bash "${SCRIPT}" tei "" "${FIXTURE}"
+  [ "$status" -ne 0 ]
+  [[ "$stderr" == *"has the unknown platform linux_riscv64"* ]]
 }

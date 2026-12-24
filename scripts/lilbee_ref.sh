@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Print the lilbee tag that LILBEE_REF names, as lines for $GITHUB_OUTPUT:
+# Print the lilbee tag or commit that LILBEE_REF names, as lines for $GITHUB_OUTPUT:
 #
 #   bash scripts/lilbee_ref.sh [ref-file]
 #
@@ -7,7 +7,8 @@
 #   tag=<tag>
 #   commit=<40-hex commit of the tag>
 #
-# The file holds one tag name. The script fails when the name is not a tag name,
+# The file holds one tag name or one 40-hex commit. A commit is its own ref, tag and commit, with no
+# network call. The script fails when the name is not a tag name,
 # when the tag does not exist, or when it does not resolve to a commit.
 # An annotated tag lists its commit on the line that ends in ^{}; a lightweight
 # tag lists the commit on its own line.
@@ -20,8 +21,13 @@ repo="${LILBEE_REPO:-https://github.com/tobocop2/lilbee}"
 
 ref="$(tr -d '[:space:]' < "${file}")"
 if ! [[ "${ref}" =~ ^[A-Za-z0-9._-]+$ ]]; then
-  echo "lilbee_ref: ${file} must hold one lilbee tag name" >&2
+  echo "lilbee_ref: ${file} must hold one lilbee tag name or commit" >&2
   exit 1
+fi
+
+if [[ "${ref}" =~ ^[0-9a-f]{40}$ ]]; then
+  printf 'ref=%s\ntag=%s\ncommit=%s\n' "${ref}" "${ref}" "${ref}"
+  exit 0
 fi
 
 if ! lines="$(git ls-remote --exit-code --tags "${repo}" "refs/tags/${ref}" "refs/tags/${ref}^{}")"; then

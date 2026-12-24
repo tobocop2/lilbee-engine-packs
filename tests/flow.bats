@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # The one flow for every engine in build-packs.yml: the plan is the switch of each build job, it skips the
-# published wheels that scripts/published.sh lists, and lilbee's install checks gate the plan and the release.
+# published archives that scripts/published.sh lists, and lilbee's install checks gate the plan and the release.
 
 load helpers
 
@@ -11,6 +11,8 @@ setup() {
   STUB_GH_PAGES="${BATS_TEST_TMPDIR}/pages"
   export STUB_GH_PAGES
   export GITHUB_REPOSITORY="owner/packs"
+  export LILBEE_DIR="${BATS_TEST_TMPDIR}/lilbee"
+  stand_in_pins "${LILBEE_DIR}"
 }
 
 # page <n> <tag> <asset>...: page <n> of the release list, one release with the tag that holds the assets.
@@ -54,7 +56,7 @@ c.whl engine-packs-1" ]
 
 @test "the output of published.sh is the published file of plan.sh" {
   page 1 engine-packs-20261119-ik \
-    lilbee_engine_ik_llama_cpp-0+gitacb18b1da8df-4.cpu-py3-none-manylinux_2_34_x86_64.whl
+    ik_llama.cpp-0+git13cffc006b82-4-linux-x86_64-cpu.tar.gz
   bash "${REPO_ROOT}/scripts/published.sh" > "${BATS_TEST_TMPDIR}/published.txt"
   run bash "${REPO_ROOT}/scripts/plan.sh" ik "" "${REPO_ROOT}/cells.yml" "${BATS_TEST_TMPDIR}/published.txt"
   [ "$status" -eq 0 ]
@@ -63,7 +65,7 @@ c.whl engine-packs-1" ]
 
 @test "each build job runs when the plan gives it cells, and reads its matrix from the plan" {
   local job engine
-  for job in cell mistralrs tei ik mlx ovms; do
+  for job in cell mistralrs tei ik mlx ovms lemonade; do
     engine="${job}"
     [ "${job}" != cell ] || engine=llama
     [ "$(yq -r ".jobs.${job}.if" "${WORKFLOW}")" = "needs.plan.outputs.${engine} != '[]'" ]
@@ -88,20 +90,28 @@ c.whl engine-packs-1" ]
   [ "$(yq -r '.jobs.ovms.steps[] | select(.uses == "actions/upload-artifact@v7") | .with.name' "${WORKFLOW}")" = 'ovms-pack-${{ matrix.cell }}' ]
 }
 
+@test "the lemonade job builds the id that pack.sh gives a lemonade cell, with a token for the archive download" {
+  [ "$(yq -r '.jobs.lemonade.env.CELL' "${WORKFLOW}")" = 'lemonade-${{ matrix.cell }}' ]
+  [ "$(yq -r '.jobs.lemonade.env.GH_TOKEN' "${WORKFLOW}")" = '${{ github.token }}' ]
+  [ "$(yq -r '.jobs.lemonade.steps[] | select(.uses == "actions/upload-artifact@v7") | .with.path' "${WORKFLOW}")" = 'dist/lemonade-${{ matrix.cell }}/*' ]
+  [ "$(yq -r '.jobs.lemonade.steps[] | select(.uses == "actions/upload-artifact@v7") | .with.name' "${WORKFLOW}")" = 'lemonade-pack-${{ matrix.cell }}' ]
+}
+
 @test "the engine input is not read past the plan step" {
   [ "$(grep -c 'inputs.engine' "${WORKFLOW}")" -eq 1 ]
   [ "$(yq -r '.jobs.plan.steps[] | select(.id == "plan") | .env.ENGINE' "${WORKFLOW}")" = '${{ inputs.engine }}' ]
 }
 
-@test "the plan lists the published wheels, plans, and then screens the licences with the lilbee tag" {
-  [ "$(steps plan)" = "actions/checkout@v7 | pin | List the published wheels | plan | actions/checkout@v7 | astral-sh/setup-uv@v7 | Screen the licence of each planned cell" ]
-  [ "$(yq -r '.jobs.plan.steps[] | select(.name == "List the published wheels") | .run' "${WORKFLOW}")" = 'bash scripts/published.sh > published.txt' ]
+@test "the plan lists the published packs, gets the lilbee tree, plans, and then screens the licences" {
+  [ "$(steps plan)" = "actions/checkout@v7 | pin | List the published packs | actions/checkout@v7 | plan | astral-sh/setup-uv@v7 | Screen the licence of each planned cell" ]
+  [ "$(yq -r '.jobs.plan.steps[] | select(.name == "List the published packs") | .run' "${WORKFLOW}")" = 'bash scripts/published.sh > published.txt' ]
   [ "$(yq -r '.jobs.plan.env.GH_TOKEN' "${WORKFLOW}")" = '${{ github.token }}' ]
+  [ "$(yq -r '.jobs.plan.steps[] | select(.id == "plan") | .env.LILBEE_DIR' "${WORKFLOW}")" = lilbee ]
   [[ "$(yq -r '.jobs.plan.steps[] | select(.id == "plan") | .run' "${WORKFLOW}")" == *'bash scripts/plan.sh "${ENGINE}" "" cells.yml published.txt > plan.json'* ]]
-  [ "$(yq -r '.jobs.plan.steps[4].with.repository' "${WORKFLOW}")" = tobocop2/lilbee ]
-  [ "$(yq -r '.jobs.plan.steps[4].with.ref' "${WORKFLOW}")" = '${{ steps.pin.outputs.ref }}' ]
-  [ "$(yq -r '.jobs.plan.steps[4].with.path' "${WORKFLOW}")" = lilbee ]
-  [ "$(yq -r '.jobs.plan.steps[4].with."persist-credentials"' "${WORKFLOW}")" = false ]
+  [ "$(yq -r '.jobs.plan.steps[3].with.repository' "${WORKFLOW}")" = tobocop2/lilbee ]
+  [ "$(yq -r '.jobs.plan.steps[3].with.ref' "${WORKFLOW}")" = '${{ steps.pin.outputs.ref }}' ]
+  [ "$(yq -r '.jobs.plan.steps[3].with.path' "${WORKFLOW}")" = lilbee ]
+  [ "$(yq -r '.jobs.plan.steps[3].with."persist-credentials"' "${WORKFLOW}")" = false ]
   [ "$(yq -r '.jobs.plan.steps[-1].run' "${WORKFLOW}")" = 'uv run --project lilbee --locked --no-dev python lilbee/tools/check_pack_licences.py terms plan.json' ]
   [ "$(yq -r '[.jobs.plan.steps[] | select(has("if") or has("continue-on-error"))] | length' "${WORKFLOW}")" -eq 0 ]
 }
@@ -111,7 +121,8 @@ c.whl engine-packs-1" ]
   script="$(yq -r '.jobs.plan.steps[] | select(.id == "plan") | .run' "${WORKFLOW}")"
   cd "${BATS_TEST_TMPDIR}"
   mkdir scripts
-  cp "${REPO_ROOT}/scripts/plan.sh" "${REPO_ROOT}/scripts/wheel_name.bash" scripts/
+  cp "${REPO_ROOT}/scripts/plan.sh" "${REPO_ROOT}/scripts/pack_name.bash" \
+    "${REPO_ROOT}/scripts/lilbee_pins.sh" scripts/
   cp "${REPO_ROOT}/cells.yml" cells.yml
   : > published.txt
   ENGINE=ik GITHUB_OUTPUT=out.txt run bash -c "${script}"
@@ -119,20 +130,20 @@ c.whl engine-packs-1" ]
   [ "$(sed -n 's/^ik=//p' out.txt | jq length)" -eq 2 ]
   [ "$(sed -n 's/^llama=//p' out.txt)" = "[]" ]
   [ "$(sed -n 's/^any=//p' out.txt)" = true ]
-  [ "$(cut -d= -f1 out.txt | tr '\n' ' ')" = "llama mistralrs tei ik mlx ovms any " ]
-  yq -r '.engines.ik.cells[] | "lilbee_engine_ik_llama_cpp-0+gitacb18b1da8df-\(.build_number).\(.backend)-py3-none-manylinux_2_34_x86_64.whl r"' cells.yml > published.txt
+  [ "$(cut -d= -f1 out.txt | tr '\n' ' ')" = "llama mistralrs tei ik mlx ovms lemonade any " ]
+  yq -r '.engines.ik.cells[] | "ik_llama.cpp-0+git13cffc006b82-\(.build_number)-linux-x86_64-\(.backend).tar.gz r"' cells.yml > published.txt
   ENGINE=ik GITHUB_OUTPUT=out2.txt run bash -c "${script}"
   [ "$status" -eq 0 ]
   [ "$(sed -n 's/^any=//p' out2.txt)" = false ]
   [ "$(sed -n 's/^ik=//p' out2.txt)" = "[]" ]
 }
 
-@test "the publish job checks each wheel with the lilbee tag after the download and before the release" {
-  [ "$(steps publish)" = "actions/checkout@v7 | Require every build job to have succeeded | actions/download-artifact@v8 | actions/checkout@v7 | astral-sh/setup-uv@v7 | Check each wheel as lilbee engine install does | Create the release and upload the wheels | Write the manifest and publish the release" ]
+@test "the publish job checks each pack with the lilbee tag after the download and before the release" {
+  [ "$(steps publish)" = "actions/checkout@v7 | Require every build job to have succeeded | actions/download-artifact@v8 | actions/checkout@v7 | astral-sh/setup-uv@v7 | Check each pack as lilbee engine install does | Create the release and upload the packs | Write the manifest and publish the release" ]
   [ "$(yq -r '.jobs.publish.steps[3].with.repository' "${WORKFLOW}")" = tobocop2/lilbee ]
   [ "$(yq -r '.jobs.publish.steps[3].with.ref' "${WORKFLOW}")" = '${{ needs.plan.outputs.lilbee_ref }}' ]
   [ "$(yq -r '.jobs.publish.steps[3].with.path' "${WORKFLOW}")" = lilbee ]
-  [ "$(yq -r '.jobs.publish.steps[] | select(.name == "Check each wheel as lilbee engine install does") | .run' "${WORKFLOW}")" = 'uv run --project lilbee --locked --no-dev python lilbee/tools/check_pack_licences.py wheels packs' ]
+  [ "$(yq -r '.jobs.publish.steps[] | select(.name == "Check each pack as lilbee engine install does") | .run' "${WORKFLOW}")" = 'uv run --project lilbee --locked --no-dev python lilbee/tools/check_pack_licences.py archives packs' ]
   [ "$(yq -r '.jobs.publish.steps[2].with.path' "${WORKFLOW}")" = packs ]
   [ "$(yq -r '[.jobs.publish.steps[] | select(has("if") or has("continue-on-error"))] | length' "${WORKFLOW}")" -eq 0 ]
 }
