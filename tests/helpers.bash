@@ -33,4 +33,5 @@ stand_in_pins() {  # folder
     > "$1/engines/ik.env"
   printf '%s\n' 'MLX_LM_VERSION=0.32.2' > "$1/engines/mlx.env"
   printf '%s\n' 'OVMS_VERSION=2026.4.1' > "$1/engines/ovms.env"
+  printf '%s\n' 'LEMONADE_VERSION=2026.44.1' > "$1/engines/lemonade.env"
 }

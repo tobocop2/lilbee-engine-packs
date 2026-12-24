@@ -17,7 +17,7 @@
 PACK_NAME_JQ='
 def pack_name($engine; $pins):
   ({llama: "llama.cpp", mistralrs: "mistral.rs", tei: "tei", ik: "ik_llama.cpp", mlx: "mlx",
-    ovms: "ovms"}[$engine]
+    ovms: "ovms", lemonade: "lemonade"}[$engine]
     // error("the engine \($engine) has no pack name in scripts/pack_name.bash")) as $name
   | ($pins.PACK_VERSION // error("the engine \($engine) has no PACK_VERSION pin")) as $version
   | (.build_number // error("the cell \(.cell) of \($engine) has no build_number")) as $build

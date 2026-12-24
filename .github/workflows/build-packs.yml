@@ -1,6 +1,6 @@
 name: Build and publish engine packs
 
-# Builds the engine packs (llama.cpp, mistral.rs, text-embeddings-inference, ik_llama.cpp, mlx, OpenVINO Model Server) from the lilbee
+# Builds the engine packs (llama.cpp, mistral.rs, text-embeddings-inference, ik_llama.cpp, mlx, OpenVINO Model Server, Lemonade) from the lilbee
 # tree at the lilbee tag or commit in LILBEE_REF, keeps each pack as a run artifact, and publishes one
 # release of this repository for the batch. The release uses the GITHUB_TOKEN of this repository.
 # Raise the pin by editing LILBEE_REF. The plan job fails when the tag or commit is missing.
@@ -17,7 +17,7 @@ on:
       engine:
         description: The engine to build.
         type: choice
-        options: [all, llama, mistralrs, tei, ik, mlx, ovms]
+        options: [all, llama, mistralrs, tei, ik, mlx, ovms, lemonade]
         default: all
       tag_suffix:
         description: Optional text after the date in the release tag, such as tei or llama-gpu.
@@ -54,6 +54,7 @@ jobs:
       ik: ${{ steps.plan.outputs.ik }}
       mlx: ${{ steps.plan.outputs.mlx }}
       ovms: ${{ steps.plan.outputs.ovms }}
+      lemonade: ${{ steps.plan.outputs.lemonade }}
       any: ${{ steps.plan.outputs.any }}
     steps:
       - uses: actions/checkout@v7
@@ -409,9 +410,56 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  lemonade:
+    name: lemonade-${{ matrix.cell }}
+    needs: plan
+    if: needs.plan.outputs.lemonade != '[]'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.lemonade) }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      LILBEE_DIR: lilbee
+      CELL: lemonade-${{ matrix.cell }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/checkout@v7
+        with:
+          repository: tobocop2/lilbee
+          ref: ${{ needs.plan.outputs.lilbee_ref }}
+          path: lilbee
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      # The Windows runner image has no yq.
+      - name: Install the pinned yq
+        if: runner.os == 'Windows'
+        run: |
+          bash scripts/install_yq.sh "${RUNNER_TEMP}/bin"
+          echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"
+
+      - name: Build and check the pack
+        run: bash scripts/pack.sh "${CELL}"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lemonade-pack-${{ matrix.cell }}
+          path: dist/lemonade-${{ matrix.cell }}/*
+          if-no-files-found: error
+          retention-days: 7
+
   publish:
     name: Publish the release
-    needs: [plan, cell, mistralrs, tei, ik, mlx, ovms]
+    needs: [plan, cell, mistralrs, tei, ik, mlx, ovms, lemonade]
     # The job runs after skipped build jobs (an engine with no planned cell). The first step then fails on any
     # cancelled or failed job, which a job condition cannot test without also blocking on the skipped ones.
     # A plan with no cell, where every selected cell is published, publishes nothing.

@@ -65,7 +65,7 @@ c.whl engine-packs-1" ]
 
 @test "each build job runs when the plan gives it cells, and reads its matrix from the plan" {
   local job engine
-  for job in cell mistralrs tei ik mlx ovms; do
+  for job in cell mistralrs tei ik mlx ovms lemonade; do
     engine="${job}"
     [ "${job}" != cell ] || engine=llama
     [ "$(yq -r ".jobs.${job}.if" "${WORKFLOW}")" = "needs.plan.outputs.${engine} != '[]'" ]
@@ -88,6 +88,13 @@ c.whl engine-packs-1" ]
   [ "$(yq -r '.jobs.ovms.env.GH_TOKEN' "${WORKFLOW}")" = '${{ github.token }}' ]
   [ "$(yq -r '.jobs.ovms.steps[] | select(.uses == "actions/upload-artifact@v7") | .with.path' "${WORKFLOW}")" = 'dist/ovms-${{ matrix.cell }}/*' ]
   [ "$(yq -r '.jobs.ovms.steps[] | select(.uses == "actions/upload-artifact@v7") | .with.name' "${WORKFLOW}")" = 'ovms-pack-${{ matrix.cell }}' ]
+}
+
+@test "the lemonade job builds the id that pack.sh gives a lemonade cell, with a token for the archive download" {
+  [ "$(yq -r '.jobs.lemonade.env.CELL' "${WORKFLOW}")" = 'lemonade-${{ matrix.cell }}' ]
+  [ "$(yq -r '.jobs.lemonade.env.GH_TOKEN' "${WORKFLOW}")" = '${{ github.token }}' ]
+  [ "$(yq -r '.jobs.lemonade.steps[] | select(.uses == "actions/upload-artifact@v7") | .with.path' "${WORKFLOW}")" = 'dist/lemonade-${{ matrix.cell }}/*' ]
+  [ "$(yq -r '.jobs.lemonade.steps[] | select(.uses == "actions/upload-artifact@v7") | .with.name' "${WORKFLOW}")" = 'lemonade-pack-${{ matrix.cell }}' ]
 }
 
 @test "the engine input is not read past the plan step" {
@@ -123,7 +130,7 @@ c.whl engine-packs-1" ]
   [ "$(sed -n 's/^ik=//p' out.txt | jq length)" -eq 2 ]
   [ "$(sed -n 's/^llama=//p' out.txt)" = "[]" ]
   [ "$(sed -n 's/^any=//p' out.txt)" = true ]
-  [ "$(cut -d= -f1 out.txt | tr '\n' ' ')" = "llama mistralrs tei ik mlx ovms any " ]
+  [ "$(cut -d= -f1 out.txt | tr '\n' ' ')" = "llama mistralrs tei ik mlx ovms lemonade any " ]
   yq -r '.engines.ik.cells[] | "ik_llama.cpp-0+git13cffc006b82-\(.build_number)-linux-x86_64-\(.backend).tar.gz r"' cells.yml > published.txt
   ENGINE=ik GITHUB_OUTPUT=out2.txt run bash -c "${script}"
   [ "$status" -eq 0 ]

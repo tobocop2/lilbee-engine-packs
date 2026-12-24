@@ -38,6 +38,7 @@ ik_repo="$(pin engines/ik.env IK_LLAMA_REPO)"
 ik_commit="$(pin engines/ik.env IK_LLAMA_COMMIT)"
 mlx_version="$(pin engines/mlx.env MLX_LM_VERSION)"
 ovms_version="$(pin engines/ovms.env OVMS_VERSION)"
+lemonade_version="$(pin engines/lemonade.env LEMONADE_VERSION)"
 
 jq -cn \
   --arg llama_repo "${llama_repo%.git}" --arg llama_ref "${llama_ref}" --arg llama_version "1.${llama_release#b}.1" \
@@ -45,6 +46,7 @@ jq -cn \
   --arg tei_repo "https://github.com/${tei_repo}.git" --arg tei_tag "${tei_tag}" \
   --arg ik_repo "${ik_repo}" --arg ik_commit "${ik_commit}" \
   --arg mlx_version "${mlx_version}" --arg ovms_version "${ovms_version}" \
+  --arg lemonade_version "${lemonade_version}" \
   '{llama: {UPSTREAM_REPO: $llama_repo, UPSTREAM_TAG: $llama_ref, PACK_VERSION: $llama_version},
     mistralrs: {MISTRALRS_REPO: $mistralrs_repo, MISTRALRS_TAG: $mistralrs_tag,
       PACK_VERSION: ($mistralrs_tag | ltrimstr("v"))},
@@ -52,4 +54,5 @@ jq -cn \
       PACK_VERSION: ($tei_tag | ltrimstr("v"))},
     ik: {UPSTREAM_REPO: $ik_repo, UPSTREAM_COMMIT: $ik_commit, PACK_VERSION: ("0+git" + $ik_commit[:12])},
     mlx: {PACK_VERSION: $mlx_version},
-    ovms: {PACK_VERSION: $ovms_version}}' | tr -d '\r'
+    ovms: {PACK_VERSION: $ovms_version},
+    lemonade: {PACK_VERSION: $lemonade_version}}' | tr -d '\r'

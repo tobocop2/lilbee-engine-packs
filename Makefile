@@ -6,7 +6,8 @@ ACTIONLINT_VERSION := 1.7.12
 LILBEE_REPO ?= https://github.com/tobocop2/lilbee
 
 # The lilbee tests that read the cells file and the build workflow.
-LILBEE_TESTS := tests/test_ik_llama_adapter.py tests/test_llama_pack_backend.py \
+LILBEE_TESTS := tests/test_ik_llama_adapter.py tests/test_lemonade_pack_tools.py tests/test_ovms_pack_tools.py \
+  tests/test_llama_pack_backend.py \
   tests/test_mistralrs_pack_tools.py tests/test_pack_workflow_helper.py \
   tests/test_source_date_epoch.py tests/test_tei_wheel_tools.py \
   tests/providers/fleet/test_engine_store.py

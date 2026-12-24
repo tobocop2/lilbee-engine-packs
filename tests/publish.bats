@@ -337,7 +337,7 @@ created() { grep -c '^release create' "${STUB_GH_LOG}" || true; }
   workflow="${REPO_ROOT}/.github/workflows/build-packs.yml"
   [ "$(yq '.jobs.publish.steps[] | select(.name == "Create the release and upload the packs") | .run' "${workflow}")" = 'bash scripts/publish.sh packs "${SUFFIX}" "${LILBEE_TAG}" "${LILBEE_COMMIT}"' ]
   [ "$(yq '.jobs.publish.if' "${workflow}")" = "\${{ inputs.publish && !cancelled() && needs.plan.outputs.any == 'true' }}" ]
-  [ "$(yq -o=json -I=0 '.jobs.publish.needs' "${workflow}")" = '["plan","cell","mistralrs","tei","ik","mlx","ovms"]' ]
+  [ "$(yq -o=json -I=0 '.jobs.publish.needs' "${workflow}")" = '["plan","cell","mistralrs","tei","ik","mlx","ovms","lemonade"]' ]
   [ "$(yq -o=json -I=0 '.jobs.publish.permissions' "${workflow}")" = '{"contents":"write"}' ]
   [ "$(yq '.jobs.publish.steps[] | select(.uses == "actions/download-artifact@v8") | .with.pattern' "${workflow}")" = "*-pack-*" ]
   [ "$(yq '.jobs.publish.env.GH_TOKEN' "${workflow}")" = '${{ github.token }}' ]

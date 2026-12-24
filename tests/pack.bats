@@ -62,11 +62,13 @@ SH
   for engine in mistralrs ik tei; do
     printf '%s\n' "${names}" "${recipe}" > "${LILBEE_REPO}/tools/wheel-build/pack_${engine}.sh"
   done
-  # The stand-ins for mlx and ovms write their own version, so a pin file that differs fails the pack.
+  # The stand-ins for mlx, ovms and lemonade write their own version, so a pin file that differs fails the pack.
   printf '%s\n' "${names}" ': > "${OUT}/mlx-0.32.2-${BUILD_NUMBER}-${system}-${BACKEND}.${ext}"' \
     > "${LILBEE_REPO}/tools/wheel-build/pack_mlx.sh"
   printf '%s\n' "${names}" ': > "${OUT}/ovms-2026.4.1-${BUILD_NUMBER}-${system}-${BACKEND}.${ext}"' \
     > "${LILBEE_REPO}/tools/wheel-build/pack_ovms.sh"
+  printf '%s\n' "${names}" ': > "${OUT}/lemonade-2026.44.1-${BUILD_NUMBER}-${system}-${BACKEND}.${ext}"' \
+    > "${LILBEE_REPO}/tools/wheel-build/pack_lemonade.sh"
   echo 'dist/' > "${LILBEE_REPO}/.gitignore"
   echo wheel > "${LILBEE_REPO}/packaging/project"
   git -C "${LILBEE_REPO}" init -q -b main
@@ -394,6 +396,31 @@ pin_file() {
   [ "$status" -ne 0 ]
   [[ "$output" == *"has no MISTRALRS_TAG"* ]]
   [ ! -e "${PACKS}/dist/mistralrs-linux" ]
+}
+
+@test "the lemonade cell of cells.yml names the archive that the lemonade recipe writes" {
+  cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
+  run bash "${SCRIPT}" lemonade-linux-x86_64-npu
+  [ "$status" -eq 0 ]
+  [ -e "${PACKS}/dist/lemonade-linux-x86_64-npu/lemonade-2026.44.1-1-linux-x86_64-npu.tar.gz" ]
+}
+
+@test "the lemonade Windows cell of cells.yml names a zip, and builds on Windows only" {
+  cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
+  run bash "${SCRIPT}" lemonade-windows-x86_64-npu
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"cell lemonade-windows-x86_64-npu needs Windows x86_64; this computer is Linux x86_64"* ]]
+  STUB_UNAME_S=MINGW64_NT-10.0-20348 run bash "${SCRIPT}" lemonade-windows-x86_64-npu
+  [ "$status" -eq 0 ]
+  [ -e "${PACKS}/dist/lemonade-windows-x86_64-npu/lemonade-2026.44.1-1-windows-x86_64-npu.zip" ]
+}
+
+@test "a lemonade pin file that is not the version of the recipe fails the pack" {
+  pin_file engines/lemonade.env LEMONADE_VERSION=2026.44.0
+  cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
+  run bash "${SCRIPT}" lemonade-linux-x86_64-npu
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"the plan names lemonade-2026.44.0-1-linux-x86_64-npu.tar.gz"* ]]
 }
 
 # llama_recipe: the llama recipe of the stand-in writes the archive that its pins and cell name.

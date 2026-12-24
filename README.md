@@ -1,6 +1,6 @@
 # lilbee engine packs
 
-Engine packs for [lilbee](https://github.com/tobocop2/lilbee): llama.cpp, mistral.rs, text-embeddings-inference, ik_llama.cpp, mlx and OpenVINO Model Server.
+Engine packs for [lilbee](https://github.com/tobocop2/lilbee): llama.cpp, mistral.rs, text-embeddings-inference, ik_llama.cpp, mlx, OpenVINO Model Server and Lemonade.
 Each release of this repository is one batch of pack archives (`.tar.gz`, or `.zip` for Windows). A batch has its own tag. The publish job creates it as a draft, adds `engine-manifest.json` and publishes it. Nothing edits a published release.
 
 ## Build a batch
