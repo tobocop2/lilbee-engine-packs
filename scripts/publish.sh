@@ -52,9 +52,9 @@ notes="Engine packs built from lilbee tag ${lilbee_tag} (commit ${lilbee_commit}
 # The way out of a draft that an earlier run left. publish_batch.sh sets PUBLISH_LOCAL.
 advice() {  # draft-tag
   if [ "${PUBLISH_LOCAL:-}" = 1 ]; then
-    echo "Delete the draft (gh release delete $1 --repo ${GITHUB_REPOSITORY} --yes), then run the same command again."
+    echo "Check that no publish runs, then delete the draft (gh release delete $1 --repo ${GITHUB_REPOSITORY} --yes) and run the same command again."
   else
-    echo 'Delete the draft, then use "Re-run failed jobs": it takes the same artifacts, with no new build, while the run keeps them.'
+    echo 'Check that no other publish runs, then delete the draft and use "Re-run failed jobs": it takes the same artifacts, with no new build, while the run keeps them.'
   fi
 }
 

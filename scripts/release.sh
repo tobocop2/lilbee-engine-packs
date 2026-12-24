@@ -76,7 +76,7 @@ ${missing%$'\n'}"
 # publish.sh refuses a tag that exists. Refuse it here, before hours of builds.
 tag="$(release_tag "${suffix}")"
 if draft="$(gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" --json isDraft --jq .isDraft 2> /dev/null)"; then
-  [ "${draft}" != true ] || fail "the release ${tag} is a draft of an earlier run. Nothing was built. Delete it (gh release delete ${tag} --repo ${GITHUB_REPOSITORY} --yes), then run the command again."
+  [ "${draft}" != true ] || fail "the release ${tag} is a draft. Nothing was built. Check that no publish runs, then delete it (gh release delete ${tag} --repo ${GITHUB_REPOSITORY} --yes) and run the command again."
   fail "the release ${tag} exists. Nothing was built. Give this batch another suffix: make release ENGINE=${engine} SUFFIX=<suffix>"
 fi
 

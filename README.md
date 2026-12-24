@@ -32,7 +32,9 @@ This builds each unpublished cell of the engine that your computer can build, ru
 
 The tag suffix is the engine name. For a second batch of an engine on one day, give another one: `make release ENGINE=llama SUFFIX=llama-mac`.
 
-A stopped or failed run can start again: it does not build a cell that is already built in `dist/`. A failed cell publishes nothing. If the upload had started, the command names the draft release that it left. Delete the draft and run the command again. A second publish of the same pack stops before it goes live.
+A stopped or failed run can start again: it does not build a cell that is already built in `dist/`. A failed cell publishes nothing. If the upload had started, the command names the draft release that it left. Check that no publish runs, then delete the draft and run the command again.
+
+Run one publish at a time, and none while a workflow run publishes. GitHub does not stop two releases from holding the same file, so two publishes that run at the same time can both ship a pack. If that happens, delete one of the two releases (`gh release delete <tag> --cleanup-tag`) before the `engine-manifest` workflow of lilbee applies them.
 
 ### What each computer builds
 

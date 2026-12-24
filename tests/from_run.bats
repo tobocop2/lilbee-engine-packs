@@ -77,6 +77,16 @@ next_commit() {  # file
   [[ "$output" == *"there is nothing to publish"* ]]
 }
 
+@test "a draft that holds a selected pack stops a publish of a run before a download" {
+  jq -n --arg name "${CPU}" '{tag_name: "engine-packs-old", draft: true, published_at: null, assets: [{name: $name}]}' \
+    > "${STUB_GH_STATE}/old.release"
+  publish_run
+  [ "$status" -ne 0 ]
+  grep -qF "${CPU} is in the draft release engine-packs-old" <<< "${output}"
+  grep -qF "Check that no publish runs" <<< "${output}"
+  [ -z "$(grep -F 'run download' "${STUB_GH_LOG}")" ]
+}
+
 @test "a value that is not a run ID is refused" {
   mk publish RUN=latest ENGINE=mistralrs
   refused "is not a run ID"

@@ -16,6 +16,6 @@ drafts="$(gh api "repos/${repo}/releases" --paginate \
 held="$(awk 'NR == FNR { want[$5] = 1; next } $1 in want' "$1" <(printf '%s\n' "${drafts}"))"
 [ -n "${held}" ] || exit 0
 while read -r name tag; do
-  echo "::error::${name} is in the draft release ${tag}, which is not published. Delete the draft (gh release delete ${tag} --repo ${repo} --yes), then run again." >&2
+  echo "::error::${name} is in the draft release ${tag}, which is not published. Check that no publish runs, then delete the draft (gh release delete ${tag} --repo ${repo} --yes) and run again." >&2
 done <<< "${held}"
 exit 1

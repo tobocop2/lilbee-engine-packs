@@ -93,7 +93,7 @@ draft() {  # tag asset...
   mk release ENGINE=mistralrs
   [ "$status" -ne 0 ]
   grep -qF "${CPU} is in the draft release engine-packs-old" <<< "${output}"
-  grep -qF "gh release delete engine-packs-old" <<< "${output}"
+  grep -qF "Check that no publish runs, then delete the draft (gh release delete engine-packs-old" <<< "${output}"
   [ ! -s "${BUILD_LOG}" ]
 }
 
@@ -115,7 +115,7 @@ draft() {  # tag asset...
   draft "engine-packs-${TODAY}-mistralrs" ""
   mk release ENGINE=mistralrs
   [ "$status" -ne 0 ]
-  grep -qF "gh release delete engine-packs-${TODAY}-mistralrs" <<< "${output}"
+  grep -qF "Check that no publish runs, then delete it (gh release delete engine-packs-${TODAY}-mistralrs" <<< "${output}"
   [ ! -s "${BUILD_LOG}" ]
 }
 
@@ -130,7 +130,7 @@ draft() {  # tag asset...
   good_pack
   draft engine-packs-old "${CPU}"
   publish_dir
-  refused "gh release delete engine-packs-old"
+  refused "Check that no publish runs, then delete the draft (gh release delete engine-packs-old"
   [ -z "$(grep -F 'Re-run failed jobs' <<< "${output}")" ]
 }
 

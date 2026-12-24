@@ -133,7 +133,7 @@ created() { grep -c '^release create' "${STUB_GH_LOG}" || true; }
   export STUB_GH_TAG_EXISTS=1 STUB_GH_TAG_DRAFT=1
   run bash "${SCRIPT}" "${DIR}" "" pin-3 abc123
   [ "$status" -eq 1 ]
-  [[ "$output" == *"is a draft of an earlier run. Delete the draft, then use \"Re-run failed jobs\""* ]]
+  [[ "$output" == *"is a draft of an earlier run. Check that no other publish runs, then delete the draft and use \"Re-run failed jobs\""* ]]
   [[ "$output" != *"tag_suffix"* ]]
   [[ "$output" != *"manifest.sh"* ]]
   [ "$(created)" -eq 0 ]
@@ -145,7 +145,7 @@ created() { grep -c '^release create' "${STUB_GH_LOG}" || true; }
     > "${STUB_GH_PAGES}/1.json"
   run bash "${SCRIPT}" "${DIR}" "" pin-3 abc123
   [ "$status" -eq 1 ]
-  [[ "$output" == *"is already an asset of a release, the draft engine-packs-9. Delete the draft"* ]]
+  [[ "$output" == *"is already an asset of a release, the draft engine-packs-9. Check that no other publish runs, then delete the draft"* ]]
   [[ "$output" != *"build number"* ]]
   [ "$(created)" -eq 0 ]
 }
