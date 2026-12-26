@@ -24,7 +24,7 @@ engines:
         license: MIT AND LicenseRef-NVIDIA-CUDA-EULA AND LicenseRef-Microsoft-VC-Runtime
         timeout: 350
       - cell: macos-arm64-metal
-        build_number: 4
+        build_number: 5
         backend: metal
         runner: macos-15
         platform: macosx_14_0_arm64
