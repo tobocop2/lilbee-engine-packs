@@ -3,17 +3,18 @@
 #
 #   bash scripts/fetch_run.sh <run-id> <engine> <lilbee-dir> <lilbee-commit> <out-dir>
 #
-# <lilbee-dir> is the lilbee tree of this publish (the input lilbee_ref, else LILBEE_REF) and <lilbee-commit> its commit. The packs go to <out-dir>.
-# Prints the lilbee tag and commit that built them, as "tag=" and "commit=" lines, on stdout.
+# <lilbee-dir> is the lilbee tree of this publish (the input lilbee_ref) and <lilbee-commit> its commit. The packs go to <out-dir>.
+# Prints the lilbee commit that built them, as a "commit=" line, on stdout.
 # The selected cells are those that the plan of <engine> gives now. The script refuses:
 #   - a run of another workflow;
 #   - a run that is not a workflow_dispatch run of this repository on its default branch;
 #   - a selected cell that the run did not build, or whose artifact has expired or is missing;
 #   - a pack whose name is not the one that the plan gives now (source version, build number);
-#   - packs that name more than one lilbee commit, or a .lilbee-commit file that holds no commit;
-#   - a recipe or pin file of the engine that differs between the lilbee commit of the run and of this publish.
-# The lilbee commit of the run is the one that the .lilbee-commit file of each pack names. A pack
-# with no such file has the commit of LILBEE_REF at the commit of the run.
+#   - a pack with no .lilbee-commit file, or a file that holds no commit;
+#   - packs that name more than one lilbee commit;
+#   - a list of cells, or a recipe or pin file of the engine, that differs between the lilbee commit of
+#     the run and of this publish.
+# The lilbee commit of the run is the one that the .lilbee-commit file of each pack names.
 # GITHUB_REPOSITORY (owner/name) names the repository; GH_TOKEN (actions: read) lets gh read the run.
 
 set -euo pipefail
@@ -47,7 +48,7 @@ same_ref() {  # commit
 # that does not carry the name of another engine counts for every engine.
 recipe_paths() {  # engine
   local other
-  printf '%s\n' tools/wheel-build tools/qa engine-versions.env "engines/$1.env"
+  printf '%s\n' tools/wheel-build tools/qa engine-versions.env engines/cells.yml "engines/$1.env"
   case "$1" in
     llama) printf '%s\n' engines/llama-swap.env engines/gguf-parser.env engines/openvino.env packaging/engine-wheel ;;
     mlx) echo packaging/engine-mlx ;;
@@ -63,9 +64,9 @@ recipe_paths() {  # engine
 work="$(mktemp -d)"
 
 gh api "repos/${repo}/actions/runs/${run}" \
-  --jq '"\(.path) \(.head_sha) \(.event) \(.head_repository.full_name) \(.head_branch)"' > "${work}/run" \
+  --jq '"\(.path) \(.event) \(.head_repository.full_name) \(.head_branch)"' > "${work}/run" \
   || refuse "the run ${run} of ${repo} cannot be read."
-read -r path head event origin branch < "${work}/run"
+read -r path event origin branch < "${work}/run"
 [ "${path%%@*}" = "${workflow}" ] || refuse "the run ${run} is a run of ${path%%@*}, not of ${workflow}."
 # A pull request can change what the workflow runs, so only a dispatch of reviewed code is taken.
 default="$(gh api "repos/${repo}" --jq .default_branch)" || refuse "the default branch of ${repo} cannot be read."
@@ -75,7 +76,7 @@ default="$(gh api "repos/${repo}" --jq .default_branch)" || refuse "the default 
 
 GITHUB_REPOSITORY="${repo}" bash "${scripts}/published.sh" > "${work}/published.txt"
 LILBEE_DIR="${lilbee}" PLAN_ROWS_FILE="${work}/rows.txt" \
-  bash "${scripts}/plan.sh" "${engine}" "" "${scripts}/../cells.yml" "${work}/published.txt" > /dev/null
+  bash "${scripts}/plan.sh" "${engine}" "" "" "${work}/published.txt" > /dev/null
 [ -s "${work}/rows.txt" ] || refuse "every selected cell is published, so there is nothing to publish."
 GITHUB_REPOSITORY="${repo}" bash "${scripts}/draft_check.sh" "${work}/rows.txt"
 
@@ -112,18 +113,13 @@ if [ -n "${problems}" ]; then
   exit 1
 fi
 
-# LILBEE_REF at the commit of the run. The input lilbee_ref of this run says nothing about that one.
-gh api -H "Accept: application/vnd.github.raw" "repos/${repo}/contents/LILBEE_REF?ref=${head}" > "${work}/LILBEE_REF"
-file_ref="$(LILBEE_REF_INPUT='' bash "${scripts}/lilbee_ref.sh" "${work}/LILBEE_REF")"
-file_commit="$(sed -n 's/^commit=//p' <<< "${file_ref}")"
-
 : > "${work}/commits"
 while read -r id artifact archive <&3; do
   mkdir "${work}/${artifact}"
   gh run download "${run}" --repo "${repo}" --name "${artifact}" --dir "${work}/${artifact}"
   packs="$(pack_files "${work}/${artifact}" | sed 's|.*/||')"
   if [ "${packs}" != "${archive}" ]; then
-    built="${file_commit}"
+    built=""
     [ ! -f "${work}/${artifact}/${packs}.lilbee-commit" ] \
       || built="$(tr -d '[:space:]' < "${work}/${artifact}/${packs}.lilbee-commit")"
     note=""
@@ -132,19 +128,16 @@ while read -r id artifact archive <&3; do
     fi
     refuse "the run ${run} built ${packs:-no pack} for ${id}, and the plan now names ${archive}.${note}"
   fi
-  commit="${file_commit}"
-  if [ -f "${work}/${artifact}/${archive}.lilbee-commit" ]; then
-    commit="$(tr -d '[:space:]' < "${work}/${artifact}/${archive}.lilbee-commit")"
-    [[ "${commit}" =~ ^[0-9a-f]{40}$ ]] || refuse "the lilbee commit file of ${archive} holds '${commit}', which is not a commit."
-  fi
+  [ -f "${work}/${artifact}/${archive}.lilbee-commit" ] \
+    || refuse "the pack ${archive} of the run ${run} names no lilbee commit. Build the packs again."
+  commit="$(tr -d '[:space:]' < "${work}/${artifact}/${archive}.lilbee-commit")"
+  [[ "${commit}" =~ ^[0-9a-f]{40}$ ]] || refuse "the lilbee commit file of ${archive} holds '${commit}', which is not a commit."
   echo "${commit}" >> "${work}/commits"
 done 3< "${work}/take"
 
 built_commit="$(sort -u "${work}/commits")"
 [ "$(wc -l <<< "${built_commit}")" -eq 1 ] \
   || refuse "the packs of the run ${run} name more than one lilbee commit: $(echo "${built_commit}" | tr '\n' ' ')"
-built_tag="${built_commit}"
-[ "${built_commit}" != "${file_commit}" ] || built_tag="$(sed -n 's/^tag=//p' <<< "${file_ref}")"
 if [ "${built_commit}" != "${current}" ]; then
   git -C "${lilbee}" fetch --quiet --depth 1 "${LILBEE_REPO:-https://github.com/tobocop2/lilbee}" "${built_commit}" \
     || refuse "the lilbee commit ${built_commit} of the run ${run} cannot be fetched."
@@ -152,7 +145,7 @@ if [ "${built_commit}" != "${current}" ]; then
     paths=()
     while IFS= read -r path; do paths+=("${path}"); done < <(recipe_paths "${name}")
     changed="$(git -C "${lilbee}" diff --name-only "${built_commit}" "${current}" -- "${paths[@]}")"
-    [ -z "${changed}" ] || refuse "the ${name} recipe or pins differ between the lilbee commit ${built_commit} of the run and ${current}, which this publish uses: $(echo "${changed}" | tr '\n' ' '). $(same_ref "${built_commit}")"
+    [ -z "${changed}" ] || refuse "the list of cells, or the ${name} recipe or pins, differ between the lilbee commit ${built_commit} of the run and ${current}, which this publish uses: $(echo "${changed}" | tr '\n' ' '). $(same_ref "${built_commit}")"
   done 3< <(cut -d' ' -f2 "${work}/rows.txt" | sort -u)
 fi
 
@@ -161,4 +154,4 @@ while read -r id artifact archive <&3; do
   mv "${work}/${artifact}/${archive}" "${out}/"
 done 3< "${work}/take"
 
-printf 'tag=%s\ncommit=%s\n' "${built_tag}" "${built_commit}"
+printf 'commit=%s\n' "${built_commit}"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # scripts/pack.sh reads a cell, gets the lilbee tree of the tag and runs the recipe of the engine.
-# The tests run a copy of the scripts beside their own cells file, against a real git repository
-# that stands in for lilbee. Its recipes write the variables they receive to ${OUT}.
+# The tests run a copy of the scripts against a real git repository that stands in for lilbee, with
+# its own list of cells and pins. Its recipes write the variables they receive to ${OUT}.
 
 load helpers
 
@@ -10,10 +10,12 @@ setup() {
   PACKS="${BATS_TEST_TMPDIR}/packs"
   mkdir -p "${PACKS}/scripts"
   cp "${REPO_ROOT}/scripts/pack.sh" "${REPO_ROOT}/scripts/lilbee_ref.sh" "${REPO_ROOT}/scripts/pack_name.bash" \
-    "${REPO_ROOT}/scripts/lilbee_pins.sh" "${REPO_ROOT}/scripts/host.bash" "${PACKS}/scripts/"
+    "${REPO_ROOT}/scripts/host.bash" "${PACKS}/scripts/"
   SCRIPT="${PACKS}/scripts/pack.sh"
-  echo pin-9 > "${PACKS}/LILBEE_REF"
-  cat > "${PACKS}/cells.yml" <<'YML'
+  export LILBEE_REF_INPUT=pin-9
+  export LILBEE_REPO="${BATS_TEST_TMPDIR}/lilbee-origin"
+  mkdir -p "${LILBEE_REPO}/tools/wheel-build" "${LILBEE_REPO}/packaging" "${LILBEE_REPO}/engines"
+  cat > "${LILBEE_REPO}/engines/cells.yml" <<'YML'
 manylinux_image: quay.io/pypa/x@sha256:abc
 engines:
   mistralrs:
@@ -22,21 +24,34 @@ engines:
       - {cell: mistralrs-linux, build_number: 2, backend: cpu, runner: ubuntu-22.04, platform: manylinux_2_35_x86_64, rust_target: t, timeout: 60}
       - {cell: mistralrs-mac, build_number: 2, backend: metal, runner: macos-15, platform: macosx_11_0_arm64, rust_features: metal, timeout: 45}
       - {cell: mistralrs-win, build_number: 2, backend: cpu, runner: windows-2022, platform: win_amd64, timeout: 45}
+      - {cell: mistralrs-macos-arm64-metal, build_number: 2, backend: metal, runner: macos-15, platform: macosx_15_0_arm64, rust_features: metal, timeout: 45}
   llama:
-    pins: {}
+    pins: {MACOSX_DEPLOYMENT_TARGET: '14.0'}
     cells:
       - {cell: linux-cpu, backend: cpu, platform: manylinux_2_34_x86_64, license: MIT AND BSD, build_number: 3}
+      - {cell: linux-x86_64-cuda, build_number: 4, backend: cuda, platform: manylinux_2_34_x86_64, license: MIT AND LicenseRef-NVIDIA-CUDA-EULA}
+      - {cell: linux-x86_64-openvino, build_number: 2, backend: openvino, platform: manylinux_2_34_x86_64, license: MIT}
   ik:
     pins: {PLATFORM: manylinux_2_34_x86_64}
     cells:
       - {cell: linux-cpu, backend: cpu, build_number: 4}
+      - {cell: linux-x86_64-cuda, backend: cuda, build_number: 3, license: MIT AND LicenseRef-NVIDIA-CUDA-EULA}
   tei:
     pins: {}
     cells:
       - {cell: tei-linux, build_number: 1, os: linux, cc: '80', backend: cuda-sm80, platform: manylinux_2_34_x86_64}
+  mlx:
+    cells:
+      - {cell: macos-arm64-metal, build_number: 3, backend: metal, platform: macosx_14_0_arm64, license: MIT}
+  ovms:
+    cells:
+      - {cell: linux-x86_64-openvino, build_number: 1, backend: openvino, platform: manylinux_2_35_x86_64, license: Apache-2.0}
+      - {cell: windows-x86_64-openvino, build_number: 1, backend: openvino, platform: win_amd64, license: Apache-2.0}
+  lemonade:
+    cells:
+      - {cell: linux-x86_64-npu, build_number: 1, backend: npu, platform: manylinux_2_38_x86_64, license: Apache-2.0}
+      - {cell: windows-x86_64-npu, build_number: 1, backend: npu, platform: win_amd64, license: Apache-2.0}
 YML
-  export LILBEE_REPO="${BATS_TEST_TMPDIR}/lilbee-origin"
-  mkdir -p "${LILBEE_REPO}/tools/wheel-build" "${LILBEE_REPO}/packaging"
   stand_in_pins "${LILBEE_REPO}"
   # Each stand-in recipe writes its variables, and the archive that the recipe of its engine names from them.
   local recipe names
@@ -71,7 +86,7 @@ SH
   echo 'dist/' > "${LILBEE_REPO}/.gitignore"
   echo wheel > "${LILBEE_REPO}/packaging/project"
   git -C "${LILBEE_REPO}" init -q -b main
-  git -C "${LILBEE_REPO}" add .gitignore packaging tools engines engine-versions.env
+  git -C "${LILBEE_REPO}" add .gitignore packaging tools engines engine-pins.json
   commit "first"
   git -C "${LILBEE_REPO}" tag pin-9
   COMMIT="$(git -C "${LILBEE_REPO}" rev-parse HEAD)"
@@ -99,10 +114,17 @@ value() {  # key
   [ "$(git -C "${PACKS}"/.work/lilbee-* rev-parse HEAD)" = "${COMMIT}" ]
 }
 
-@test "a commit in LILBEE_REF is fetched and built" {
-  echo "${COMMIT}" > "${PACKS}/LILBEE_REF"
+@test "without LILBEE_REF_INPUT the head of main is built" {
   commit "second"
+  unset LILBEE_REF_INPUT
   run bash "${SCRIPT}" mistralrs-linux
+  [ "$status" -eq 0 ]
+  [ "$(git -C "${PACKS}"/.work/lilbee-* rev-parse HEAD)" = "$(git -C "${LILBEE_REPO}" rev-parse HEAD)" ]
+}
+
+@test "a commit in LILBEE_REF_INPUT is fetched and built" {
+  commit "second"
+  LILBEE_REF_INPUT="${COMMIT}" run bash "${SCRIPT}" mistralrs-linux
   [ "$status" -eq 0 ]
   [ "$(git -C "${PACKS}"/.work/lilbee-* rev-parse HEAD)" = "${COMMIT}" ]
 }
@@ -342,46 +364,51 @@ recipe_writes() {
   [[ "$output" == *"the plan names"* ]]
 }
 
+# list_edit <yq expression>: the stand-in tag holds the list with this change.
+list_edit() {
+  yq -i "$1" "${LILBEE_REPO}/engines/cells.yml"
+  git -C "${LILBEE_REPO}" add engines/cells.yml
+  commit "list"
+  git -C "${LILBEE_REPO}" tag -f pin-9
+}
+
 @test "a cell with no build number fails before the recipe runs" {
-  yq -i '.engines.mistralrs.cells[0] |= del(.build_number)' "${PACKS}/cells.yml"
+  list_edit '.engines.mistralrs.cells[0] |= del(.build_number)'
   run bash "${SCRIPT}" mistralrs-linux
   [ "$status" -ne 0 ]
   [[ "$output" == *"the cell mistralrs-linux of mistralrs has no build_number"* ]]
   [ ! -e "${PACKS}/dist/mistralrs-linux" ]
 }
 
-# pin_file <file> <line>: the stand-in tag holds this line as the whole pin file.
-pin_file() {
-  printf '%s\n' "$2" > "${LILBEE_REPO}/$1"
-  git -C "${LILBEE_REPO}" add "$1"
+# pin <jq filter>: the stand-in tag holds engine-pins.json with this change.
+pin() {
+  jq "$1" "${LILBEE_REPO}/engine-pins.json" > "${BATS_TEST_TMPDIR}/pins.json"
+  cp "${BATS_TEST_TMPDIR}/pins.json" "${LILBEE_REPO}/engine-pins.json"
+  git -C "${LILBEE_REPO}" add engine-pins.json
   commit "pin"
   git -C "${LILBEE_REPO}" tag -f pin-9
 }
 
-@test "the mlx cell of cells.yml names the archive that the mlx recipe writes" {
-  cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
+@test "the mlx cell of the list names the archive that the mlx recipe writes" {
   STUB_UNAME_S=Darwin STUB_UNAME_M=arm64 run bash "${SCRIPT}" mlx-macos-arm64-metal
   [ "$status" -eq 0 ]
   [ -e "${PACKS}/dist/mlx-macos-arm64-metal/mlx-0.32.2-3-macos-arm64-metal.tar.gz" ]
 }
 
-@test "an mlx pin file that is not the version of the recipe fails the pack" {
-  pin_file engines/mlx.env MLX_LM_VERSION=0.32.1
-  cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
+@test "an mlx pin that is not the version of the recipe fails the pack" {
+  pin '.mlx.PACK_VERSION = "0.32.1"'
   STUB_UNAME_S=Darwin STUB_UNAME_M=arm64 run bash "${SCRIPT}" mlx-macos-arm64-metal
   [ "$status" -eq 1 ]
   [[ "$output" == *"the plan names mlx-0.32.1-3-macos-arm64-metal.tar.gz"* ]]
 }
 
-@test "the ovms cell of cells.yml names the archive that the ovms recipe writes" {
-  cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
+@test "the ovms cell of the list names the archive that the ovms recipe writes" {
   run bash "${SCRIPT}" ovms-linux-x86_64-openvino
   [ "$status" -eq 0 ]
   [ -e "${PACKS}/dist/ovms-linux-x86_64-openvino/ovms-2026.4.1-1-linux-x86_64-openvino.tar.gz" ]
 }
 
-@test "the ovms Windows cell of cells.yml names a zip, and builds on Windows only" {
-  cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
+@test "the ovms Windows cell of the list names a zip, and builds on Windows only" {
   run bash "${SCRIPT}" ovms-windows-x86_64-openvino
   [ "$status" -eq 2 ]
   [[ "$output" == *"cell ovms-windows-x86_64-openvino needs Windows x86_64; this computer is Linux x86_64"* ]]
@@ -390,31 +417,28 @@ pin_file() {
   [ -e "${PACKS}/dist/ovms-windows-x86_64-openvino/ovms-2026.4.1-1-windows-x86_64-openvino.zip" ]
 }
 
-@test "an ovms pin file that is not the version of the recipe fails the pack" {
-  pin_file engines/ovms.env OVMS_VERSION=2026.4.0
-  cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
+@test "an ovms pin that is not the version of the recipe fails the pack" {
+  pin '.ovms.PACK_VERSION = "2026.4.0"'
   run bash "${SCRIPT}" ovms-linux-x86_64-openvino
   [ "$status" -eq 1 ]
   [[ "$output" == *"the plan names ovms-2026.4.0-1-linux-x86_64-openvino.tar.gz"* ]]
 }
 
 @test "a tag without a pin key fails before the recipe runs" {
-  pin_file engines/mistralrs.env MISTRALRS_REPO=a/b
+  pin 'del(.mistralrs.PACK_VERSION)'
   run bash "${SCRIPT}" mistralrs-linux
   [ "$status" -ne 0 ]
-  [[ "$output" == *"has no MISTRALRS_TAG"* ]]
+  [[ "$output" == *"the engine mistralrs has no PACK_VERSION pin"* ]]
   [ ! -e "${PACKS}/dist/mistralrs-linux" ]
 }
 
-@test "the lemonade cell of cells.yml names the archive that the lemonade recipe writes" {
-  cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
+@test "the lemonade cell of the list names the archive that the lemonade recipe writes" {
   run bash "${SCRIPT}" lemonade-linux-x86_64-npu
   [ "$status" -eq 0 ]
   [ -e "${PACKS}/dist/lemonade-linux-x86_64-npu/lemonade-2026.44.1-1-linux-x86_64-npu.tar.gz" ]
 }
 
-@test "the lemonade Windows cell of cells.yml names a zip, and builds on Windows only" {
-  cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
+@test "the lemonade Windows cell of the list names a zip, and builds on Windows only" {
   run bash "${SCRIPT}" lemonade-windows-x86_64-npu
   [ "$status" -eq 2 ]
   [[ "$output" == *"cell lemonade-windows-x86_64-npu needs Windows x86_64; this computer is Linux x86_64"* ]]
@@ -423,9 +447,8 @@ pin_file() {
   [ -e "${PACKS}/dist/lemonade-windows-x86_64-npu/lemonade-2026.44.1-1-windows-x86_64-npu.zip" ]
 }
 
-@test "a lemonade pin file that is not the version of the recipe fails the pack" {
-  pin_file engines/lemonade.env LEMONADE_VERSION=2026.44.0
-  cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
+@test "a lemonade pin that is not the version of the recipe fails the pack" {
+  pin '.lemonade.PACK_VERSION = "2026.44.0"'
   run bash "${SCRIPT}" lemonade-linux-x86_64-npu
   [ "$status" -ne 0 ]
   [[ "$output" == *"the plan names lemonade-2026.44.0-1-linux-x86_64-npu.tar.gz"* ]]
@@ -439,9 +462,8 @@ llama_recipe() {
   git -C "${LILBEE_REPO}" tag -f pin-9
 }
 
-@test "the OpenVINO cell of cells.yml names the archive that the llama recipe writes" {
+@test "the OpenVINO cell of the list names the archive that the llama recipe writes" {
   llama_recipe
-  cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
   run bash "${SCRIPT}" llama-linux-x86_64-openvino
   [ "$status" -eq 0 ]
   [ -e "${PACKS}/dist/llama-linux-x86_64-openvino/llama.cpp-1.13614.1-2-linux-x86_64-openvino.tar.gz" ]
@@ -449,8 +471,7 @@ llama_recipe() {
 }
 
 @test "an archive of another build number fails the OpenVINO cell and names both archives" {
-  cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
-  yq -i '(.engines.llama.cells[] | select(.cell == "linux-x86_64-openvino") | .build_number) = 3' "${PACKS}/cells.yml"
+  list_edit '(.engines.llama.cells[] | select(.cell == "linux-x86_64-openvino") | .build_number) = 3'
   printf '%s\n' ': > "${OUT}/llama.cpp-1.13614.1-2-linux-x86_64-openvino.tar.gz"' \
     > "${LILBEE_REPO}/tools/wheel-build/pack_llama.sh"
   git -C "${LILBEE_REPO}" add tools/wheel-build/pack_llama.sh
@@ -462,31 +483,7 @@ llama_recipe() {
   [[ "$output" == *"the plan names llama.cpp-1.13614.1-3-linux-x86_64-openvino.tar.gz"* ]]
 }
 
-@test "every cell of cells.yml has one id" {
-  cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
-  local engine cell ids=0
-  while read -r engine cell; do
-    case "${cell}" in "${engine}"-*) ;; *) cell="${engine}-${cell}" ;; esac
-    STUB_UNAME_S=Plan9 run bash "${SCRIPT}" "${cell}"
-    [ "$status" -eq 2 ]
-    [[ "$output" == *"cell ${cell} needs "* ]]
-    ids=$((ids + 1))
-  done < <(yq -r '.engines | @json' "${PACKS}/cells.yml" | jq -r 'to_entries[] | .key as $e | .value.cells[] | "\($e) \(.cell)"')
-  [ "${ids}" -gt 0 ]
-}
-
-@test "the Metal cell of mistral.rs has the tag of macOS 15.0" {
-  [ "$(yq -r '.engines.mistralrs.cells[] | select(.backend == "metal") | .cell + " " + .platform' "${REPO_ROOT}/cells.yml")" = "mistralrs-macos-arm64-metal macosx_15_0_arm64" ]
-}
-
-# The pack check reads the target of the Metal libraries only. It cannot see a class that an older macOS lacks.
-@test "the tag of the Metal cell of mistral.rs is macOS 15 or later, because candle makes a residency set" {
-  major="$(yq -r '.engines.mistralrs.cells[] | select(.backend == "metal") | .platform' "${REPO_ROOT}/cells.yml" | sed -n 's/^macosx_\([0-9][0-9]*\)_[0-9][0-9]*_arm64$/\1/p')"
-  [ "${major}" -ge 15 ]
-}
-
 @test "the Metal cell of mistral.rs passes its platform to the recipe on the Mac" {
-  cp "${REPO_ROOT}/cells.yml" "${PACKS}/cells.yml"
   STUB_UNAME_S=Darwin STUB_UNAME_M=arm64 run bash "${SCRIPT}" mistralrs-macos-arm64-metal
   [ "$status" -eq 0 ]
   OUT_DIR="${PACKS}/dist/mistralrs-macos-arm64-metal"
@@ -502,7 +499,7 @@ llama_recipe() {
   [ "$(yq -r "[${job}.steps[] | select(.\"working-directory\")] | length" "${workflow}")" -eq 0 ]
   [ "$(yq -r "${job}.env.CELL" "${workflow}")" = 'llama-${{ matrix.cell }}' ]
   [ "$(yq -r "${job}.env.LILBEE_DIR" "${workflow}")" = "$(yq -r "${job}.steps[1].with.path" "${workflow}")" ]
-  [ "$(yq -r "${job}.steps[1].with.ref" "${workflow}")" = '${{ needs.plan.outputs.lilbee_ref }}' ]
+  [ "$(yq -r "${job}.steps[1].with.ref" "${workflow}")" = '${{ needs.plan.outputs.lilbee_commit }}' ]
   [ "$(yq -r "${job}.steps[-1].with.name" "${workflow}")" = 'llama-pack-${{ matrix.cell }}' ]
   [ "$(yq -r "${job}.steps[-1].with.path" "${workflow}")" = 'dist/llama-${{ matrix.cell }}/*' ]
 }
@@ -521,19 +518,14 @@ llama_recipe() {
   git -C "${LILBEE_REPO}" add tools/wheel-build/pack_llama.sh
   commit "llama recipe"
   git -C "${LILBEE_REPO}" tag -f pin-9
-  UPSTREAM_REPO=ikawrakow/ik_llama.cpp EXTRA_ASSET=x run bash "${SCRIPT}" llama-linux-x86_64-cuda "${REPO_ROOT}/cells.yml"
+  UPSTREAM_REPO=ikawrakow/ik_llama.cpp EXTRA_ASSET=x run bash "${SCRIPT}" llama-linux-x86_64-cuda
   [ "$status" -eq 0 ]
   OUT_DIR="${PACKS}/dist/llama-linux-x86_64-cuda"
-  local expected
   [ "$(value UPSTREAM_REPO)" = tobocop2/llama.cpp ]
   [ "$(value UPSTREAM_TAG)" = memory-1 ]
   [ "$(value PACK_VERSION)" = 1.13614.1 ]
-  expected="$(yq -r '.engines.llama.pins.MACOSX_DEPLOYMENT_TARGET' "${REPO_ROOT}/cells.yml")"
-  [[ "${expected}" =~ ^[0-9]+\.[0-9]+$ ]]
-  [ "$(value MACOSX_DEPLOYMENT_TARGET)" = "${expected}" ]
-  expected="$(yq -r '.engines.llama.cells[] | select(.cell == "linux-x86_64-cuda") | .build_number' "${REPO_ROOT}/cells.yml")"
-  [[ "${expected}" =~ ^[0-9]+$ ]]
-  [ "$(value BUILD_NUMBER)" = "${expected}" ]
+  [ "$(value MACOSX_DEPLOYMENT_TARGET)" = 14.0 ]
+  [ "$(value BUILD_NUMBER)" = 4 ]
   [ "$(value BACKEND)" = cuda ]
   [ "$(value PLATFORM)" = manylinux_2_34_x86_64 ]
   [ "$(value LICENSE_TERMS)" = "MIT AND LicenseRef-NVIDIA-CUDA-EULA" ]
@@ -545,7 +537,7 @@ llama_recipe() {
   [ "$(yq -r "${job}.steps[] | select(.name == \"Build and check the pack\") | .run" "${workflow}")" = 'bash scripts/pack.sh "${CELL}"' ]
   [ "$(yq -r "${job}.env.CELL" "${workflow}")" = '${{ matrix.cell }}' ]
   [ "$(yq -r "${job}.env.LILBEE_DIR" "${workflow}")" = "$(yq -r "${job}.steps[1].with.path" "${workflow}")" ]
-  [ "$(yq -r "${job}.steps[1].with.ref" "${workflow}")" = '${{ needs.plan.outputs.lilbee_ref }}' ]
+  [ "$(yq -r "${job}.steps[1].with.ref" "${workflow}")" = '${{ needs.plan.outputs.lilbee_commit }}' ]
   [ "$(yq -r "${job}.steps[-1].with.name" "${workflow}")" = 'engine-pack-${{ matrix.cell }}' ]
   [ "$(yq -r "${job}.steps[-1].with.path" "${workflow}")" = 'dist/${{ matrix.cell }}/*' ]
 }
@@ -581,7 +573,7 @@ echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"' ]
   [[ "$(yq -r "${job}.steps[] | select(.name == \"Install the CPU emulator\") | .run" "${workflow}")" == *"apt-get install -y qemu-user-static"* ]]
   [ "$(yq -r "${job}.env.CELL" "${workflow}")" = '${{ matrix.cell }}' ]
   [ "$(yq -r "${job}.env.LILBEE_DIR" "${workflow}")" = "$(yq -r "${job}.steps[1].with.path" "${workflow}")" ]
-  [ "$(yq -r "${job}.steps[1].with.ref" "${workflow}")" = '${{ needs.plan.outputs.lilbee_ref }}' ]
+  [ "$(yq -r "${job}.steps[1].with.ref" "${workflow}")" = '${{ needs.plan.outputs.lilbee_commit }}' ]
   [ "$(yq -r "${job}.steps[-1].with.name" "${workflow}")" = 'tei-pack-${{ matrix.cell }}' ]
   [ "$(yq -r "${job}.steps[-1].with.path" "${workflow}")" = 'dist/${{ matrix.cell }}/*' ]
 }
@@ -596,10 +588,10 @@ echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"' ]
 @test "the output folder of each mistralrs and tei cell is the folder that the job uploads" {
   local engine cell cells
   for engine in mistralrs tei; do
-    cells="$(yq -r ".engines.${engine}.cells[].cell" "${REPO_ROOT}/cells.yml")"
+    cells="$(yq -r ".engines.${engine}.cells[].cell" "${LILBEE_REPO}/engines/cells.yml")"
     [ -n "${cells}" ]
     while read -r cell; do
-      STUB_UNAME_S=Plan9 run bash "${SCRIPT}" "${cell}" "${REPO_ROOT}/cells.yml"
+      STUB_UNAME_S=Plan9 run bash "${SCRIPT}" "${cell}"
       [[ "$output" == *"cell ${cell} needs "* ]]
     done <<< "${cells}"
   done
@@ -615,7 +607,7 @@ echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"' ]
   # Two missing keys are equal, so each side has its own line.
   [ "$(yq -r "${job}.env.LILBEE_DIR" "${workflow}")" = lilbee ]
   [ "$(yq -r "${job}.steps[1].with.path" "${workflow}")" = lilbee ]
-  [ "$(yq -r "${job}.steps[1].with.ref" "${workflow}")" = '${{ needs.plan.outputs.lilbee_ref }}' ]
+  [ "$(yq -r "${job}.steps[1].with.ref" "${workflow}")" = '${{ needs.plan.outputs.lilbee_commit }}' ]
   [ "$(yq -r "${job}.steps[-1].with.name" "${workflow}")" = 'ik-pack-${{ matrix.cell }}' ]
   [ "$(yq -r "${job}.steps[-1].with.path" "${workflow}")" = 'dist/ik-${{ matrix.cell }}/*' ]
 }
@@ -630,21 +622,21 @@ echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"' ]
 
 @test "the output folder of each ik cell is the folder that the job uploads" {
   local cell cells
-  cells="$(yq -r '.engines.ik.cells[].cell' "${REPO_ROOT}/cells.yml")"
+  cells="$(yq -r '.engines.ik.cells[].cell' "${LILBEE_REPO}/engines/cells.yml")"
   [ -n "${cells}" ]
   while read -r cell; do
-    STUB_UNAME_S=Plan9 run bash "${SCRIPT}" "ik-${cell}" "${REPO_ROOT}/cells.yml"
+    STUB_UNAME_S=Plan9 run bash "${SCRIPT}" "ik-${cell}"
     [[ "$output" == *"cell ik-${cell} needs "* ]]
   done <<< "${cells}"
 }
 
 @test "the ik recipe receives its own pins and the values of its cell" {
-  UPSTREAM_REPO=ggml-org/llama.cpp run bash "${SCRIPT}" ik-linux-x86_64-cuda "${REPO_ROOT}/cells.yml"
+  UPSTREAM_REPO=ggml-org/llama.cpp run bash "${SCRIPT}" ik-linux-x86_64-cuda
   [ "$status" -eq 0 ]
   OUT_DIR="${PACKS}/dist/ik-linux-x86_64-cuda"
   # Two failed calls are equal, so each expected value is read first and has its own form.
   local number
-  number="$(yq -r '.engines.ik.cells[] | select(.cell == "linux-x86_64-cuda") | .build_number' "${REPO_ROOT}/cells.yml")"
+  number="$(yq -r '.engines.ik.cells[] | select(.cell == "linux-x86_64-cuda") | .build_number' "${LILBEE_REPO}/engines/cells.yml")"
   [[ "${number}" =~ ^[0-9]+$ ]]
   [ "$(value UPSTREAM_REPO)" = ikawrakow/ik_llama.cpp ]
   [ "$(value UPSTREAM_COMMIT)" = 13cffc006b82e03e4d89cbb8c7327f0255ae3d18 ]

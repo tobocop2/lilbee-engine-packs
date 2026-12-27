@@ -6,7 +6,7 @@
 # The name is <engine>-<version>-<build>-<platform>-<backend>.tar.gz (.zip for Windows), as
 # tools/wheel-build/pack_archive.py of lilbee writes it:
 #   engine    the engine name of lilbee, from the table below
-#   version   the PACK_VERSION pin (scripts/lilbee_pins.sh)
+#   version   the PACK_VERSION pin (engine-pins.json of lilbee)
 #   build     the build_number of the cell
 #   platform  from the platform of the cell, else the PLATFORM pin of the engine
 #   backend   the backend of the cell

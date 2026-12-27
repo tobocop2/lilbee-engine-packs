@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# What make release and make publish share: the checks before any work, and the lilbee tree of LILBEE_REF.
+# What make release and make publish share: the checks before any work, and the lilbee tree that they read.
 # Source this file.
 
 fail() {  # message
@@ -40,10 +40,10 @@ require_asset_digests() {  # repository
   [ -n "${digest}" ] || fail "your gh does not list the digest of a release asset. Install a newer gh: https://cli.github.com"
 }
 
-# Set LILBEE_TAG, LILBEE_COMMIT and LILBEE_FETCH_REF from the LILBEE_REF file of the checkout.
+# Set LILBEE_TAG, LILBEE_COMMIT and LILBEE_FETCH_REF from LILBEE_REF_INPUT (main unless set).
 load_lilbee_ref() {  # root
   local ref
-  ref="$(bash "$1/scripts/lilbee_ref.sh" "$1/LILBEE_REF")"
+  ref="$(bash "$1/scripts/lilbee_ref.sh")"
   LILBEE_TAG="$(sed -n 's/^tag=//p' <<< "${ref}")"
   LILBEE_COMMIT="$(sed -n 's/^commit=//p' <<< "${ref}")"
   LILBEE_FETCH_REF="$(sed -n 's/^ref=//p' <<< "${ref}")"
@@ -67,7 +67,7 @@ lilbee_tree() {  # root
   (cd "${tree}" && pwd)
 }
 
-# A pack of the lilbee commit of LILBEE_REF, with the digest that its build wrote. Source host.bash too.
+# A pack of LILBEE_COMMIT, with the digest that its build wrote. Source host.bash too.
 built_pack() {  # folder archive
   local want got
   [ -f "$1/$2" ] && [ -f "$1/$2.sha256" ] && [ -f "$1/$2.lilbee-commit" ] || return 1
@@ -124,7 +124,8 @@ missing_for_cell() {  # engine backend host lilbee-tree
     echo "the Vulkan SDK (VULKAN_SDK)"
   fi
   if [ "${engine}" = mlx ] && command -v uv > /dev/null; then
-    uv_want="$(sed -n 's/^MLX_UV_VERSION=//p' "${tree}/engines/mlx.env" | tr -d '\r')"
+    # shellcheck disable=SC1091 # the pin file of the tree; the build runs the code of that tree anyway.
+    uv_want="$(. "${tree}/engines/mlx.env" && printf '%s' "${MLX_UV_VERSION:-}" | tr -d '\r')"
     uv_have="$(uv --version | awk '{print $2}')"
     [ -z "${uv_want}" ] || [ "${uv_have}" = "${uv_want}" ] || echo "uv ${uv_want} (the PATH has ${uv_have})"
   fi

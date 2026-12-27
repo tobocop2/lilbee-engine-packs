@@ -3,9 +3,10 @@
 #
 #   bash scripts/release.sh <engine> [tag-suffix]
 #
-# <engine> is an engine of cells.yml, or all. The suffix is the engine name by default.
+# <engine> is an engine of engines/cells.yml in lilbee, or all. The suffix is the engine name by default.
+# The run resolves LILBEE_REF_INPUT (main unless set) to one commit and builds every cell at it.
 # A cell is built when dist/<id>/ holds its archive, a matching <archive>.sha256 file and an
-# <archive>.lilbee-commit file that names the commit of LILBEE_REF. A built cell is not built again. A cell that needs another system is named, and the batch
+# <archive>.lilbee-commit file that names that commit. A built cell is not built again. A cell that needs another system is named, and the batch
 # ships without it: the next run ships it. A failed build publishes nothing.
 # Every check of the logins and the tools runs before the first build.
 
@@ -30,6 +31,8 @@ require_write_access "${GITHUB_REPOSITORY}"
 require_asset_digests "${GITHUB_REPOSITORY}"
 
 load_lilbee_ref "${root}"
+# The builds and the publish read this, so a main that moves during the run changes nothing.
+export LILBEE_REF_INPUT="${LILBEE_TAG}"
 tree="$(lilbee_tree "${root}")"
 mkdir -p "${root}/.work"
 work="$(mktemp -d "${root}/.work/release.XXXXXX")"
@@ -37,7 +40,7 @@ work="$(mktemp -d "${root}/.work/release.XXXXXX")"
 # The plan of the workflow: no cell whose archive a release ships, and no licence that lilbee refuses.
 bash "${root}/scripts/published.sh" > "${work}/published.txt"
 LILBEE_DIR="${tree}" PLAN_ROWS_FILE="${work}/rows.txt" \
-  bash "${root}/scripts/plan.sh" "${engine}" "" "${root}/cells.yml" "${work}/published.txt" > "${work}/plan.json"
+  bash "${root}/scripts/plan.sh" "${engine}" "" "" "${work}/published.txt" > "${work}/plan.json"
 uv run --project "${tree}" --locked --no-dev python "${tree}/tools/check_pack_licences.py" terms "${work}/plan.json"
 
 host="$(this_host)"
@@ -104,7 +107,7 @@ done
 if [ "${#failed[@]}" -gt 0 ]; then
   echo "release: these cells did not build:" >&2
   printf '  %s\n' "${failed[@]}" >&2
-  fail "nothing is published. Correct the cause and run the command again: the built cells are kept."
+  fail "nothing is published. Correct the cause and run the command again with LILBEE_REF_INPUT=${LILBEE_COMMIT}: the built cells are kept."
 fi
 [ "${#ready[@]}" -gt 0 ] || fail "no pack of ${engine} is built on this computer, so there is nothing to publish."
 

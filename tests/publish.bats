@@ -348,7 +348,7 @@ created() { grep -c '^release create' "${STUB_GH_LOG}" || true; }
   [ "$(yq -o=json -I=0 '[.jobs.publish.steps[] | select(.uses == "actions/checkout@v7") | .with."persist-credentials"]' "${workflow}")" = "[false,false]" ]
   [ "$(yq '.jobs.publish.env.SUFFIX' "${workflow}")" = '${{ inputs.tag_suffix }}' ]
   [ "$(yq '.jobs.publish.steps[] | select(.name == "Create the release and upload the packs") | .run' "${workflow}")" = 'bash scripts/publish.sh packs "${SUFFIX}" "${LILBEE_TAG}" "${LILBEE_COMMIT}"' ]
-  [ "$(yq '.jobs.publish.steps[] | select(.name == "Create the release and upload the packs") | .env.LILBEE_TAG' "${workflow}")" = '${{ steps.earlier.outputs.tag || needs.plan.outputs.lilbee_tag }}' ]
+  [ "$(yq '.jobs.publish.steps[] | select(.name == "Create the release and upload the packs") | .env.LILBEE_TAG' "${workflow}")" = '${{ steps.earlier.outputs.commit || needs.plan.outputs.lilbee_tag }}' ]
   [ "$(yq '.jobs.publish.steps[] | select(.name == "Create the release and upload the packs") | .env.LILBEE_COMMIT' "${workflow}")" = '${{ steps.earlier.outputs.commit || needs.plan.outputs.lilbee_commit }}' ]
 }
 

@@ -1,7 +1,6 @@
 name: Check the pack build
 
-# Runs `make check`: the shell lint, the bats tests of the scripts, and the lilbee tests at
-# the tag in LILBEE_REF. The lilbee tests read cells.yml and build-packs.yml of this checkout.
+# Runs `make check`: the shell lint and the bats tests of the scripts and the workflow.
 on:
   pull_request:
   push:

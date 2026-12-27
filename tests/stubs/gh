@@ -15,7 +15,7 @@
 #   STUB_GH_REPO_FAIL    1 makes `gh repo view` fail
 #   STUB_GH_LATEST_FAIL  1 makes the view of the latest release fail with a server error
 #   STUB_GH_RUN          a folder that describes one workflow run, for `gh api .../actions/runs/...` and
-#                        `gh run download`: run.json, jobs.json, artifacts.json, LILBEE_REF and
+#                        `gh run download`: run.json, jobs.json, artifacts.json and
 #                        files/<artifact name>/
 # A write is any `gh release` verb other than view, and any `gh api` call that sets a method, a field or
 # an input, in the forms `-X POST`, `-XPOST`, `--method POST` and `--method=POST`.
@@ -134,7 +134,6 @@ case "${1:-}" in
         exit 0 ;;
     esac
     case "${path}" in
-      */contents/LILBEE_REF*) cat "${STUB_GH_RUN:?}/LILBEE_REF" ;;
       *)
         [ "${STUB_GH_API_FAIL:-}" = now ] && { echo "gh: HTTP 502" >&2; exit 1; }
         if [ -n "${STUB_GH_STATE:-}" ]; then
