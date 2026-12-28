@@ -27,6 +27,29 @@ no_release() {
   [ "$(wc -l < "${BUILD_LOG}")" -eq 2 ]
 }
 
+@test "a main that moves during release changes nothing: every cell builds at one commit" {
+  # shellcheck disable=SC2016 # the recipe expands LILBEE_REPO.
+  echo 'git -C "${LILBEE_REPO}" -c user.name=t -c user.email=t@example.test -c commit.gpgsign=false commit -q --allow-empty -m moved' \
+    >> "${LILBEE_REPO}/tools/wheel-build/pack_mistralrs.sh"
+  commit_lilbee mover
+  local first
+  first="$(git -C "${LILBEE_REPO}" rev-parse HEAD)"
+  mk release ENGINE=mistralrs
+  [ "$status" -eq 0 ]
+  [ "$(git -C "${LILBEE_REPO}" rev-parse HEAD)" != "${first}" ]
+  [ "$(sort -u "${PACKS}"/dist/*/*.lilbee-commit)" = "${first}" ]
+  grep -qF "commit ${first}" "${STUB_GH_STATE}/engine-packs-${TODAY}-mistralrs.notes"
+}
+
+@test "publish-dry with no tag and no commit names the head of main" {
+  mk pack CELL=mistralrs-linux-cpu
+  [ "$status" -eq 0 ]
+  mk publish-dry DIR=dist/mistralrs-linux-cpu SUFFIX=x
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"commit ${COMMIT}"* ]]
+  no_release
+}
+
 @test "the licence screen of the plan runs before the build, and the pack check before the release" {
   mk release ENGINE=mistralrs
   [ "$status" -eq 0 ]
@@ -85,6 +108,7 @@ no_release() {
   FAIL_BACKEND=cuda mk release ENGINE=mistralrs
   [ "$status" -ne 0 ]
   [[ "$output" == *"mistralrs-linux-cuda"* ]]
+  [[ "$output" == *"LILBEE_REF_INPUT=${COMMIT}: the built cells are kept"* ]]
   no_release
   : > "${BUILD_LOG}"
   mk release ENGINE=mistralrs
@@ -98,7 +122,6 @@ no_release() {
   [ "$status" -eq 0 ]
   echo note > "${LILBEE_REPO}/note"
   commit_lilbee second
-  git -C "${LILBEE_REPO}" rev-parse HEAD > "${PACKS}/LILBEE_REF"
   : > "${BUILD_LOG}"
   mk release ENGINE=mistralrs
   [ "$status" -eq 0 ]

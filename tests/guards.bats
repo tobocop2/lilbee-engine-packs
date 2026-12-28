@@ -55,7 +55,8 @@ draft() {  # tag asset...
 @test "publish refuses a pack of an engine that ENGINE does not name" {
   good_pack
   printf '%s\n' '  tei:' '    pins: {}' '    cells:' \
-    '      - {cell: tei-linux-cpu, build_number: 1, backend: cpu, platform: manylinux_2_34_x86_64, license: MIT}' >> "${PACKS}/cells.yml"
+    '      - {cell: tei-linux-cpu, build_number: 1, backend: cpu, platform: manylinux_2_34_x86_64, license: MIT}' >> "${LILBEE_REPO}/engines/cells.yml"
+  commit_lilbee tei
   publish_dir ENGINE=tei
   refused "${CPU} is not the pack that the plan names for a cell of tei"
 }
@@ -86,6 +87,7 @@ draft() {  # tag asset...
   echo 0000000000000000000000000000000000000000 > "${DIR_IN}/${CPU}.lilbee-commit"
   publish_dir
   refused "${CPU} needs ${CPU}.sha256"
+  [[ "$output" == *"give LILBEE_REF_INPUT=<commit> of the build"* ]]
 }
 
 @test "a draft that holds a selected pack stops release, also when it holds every one" {

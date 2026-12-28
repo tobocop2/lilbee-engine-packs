@@ -52,6 +52,7 @@ lacks() {  # engine backend host
 @test "the mlx cell needs the uv version that lilbee pins" {
   mkdir -p "${LILBEE_REPO}/engines"
   echo 'MLX_UV_VERSION=0.9.9' > "${LILBEE_REPO}/engines/mlx.env"
+  commit_lilbee mlx-uv
   tool uv 'echo "uv 0.1.0"'
   lacks mlx metal "macOS arm64"
   [[ "$output" == *"uv 0.9.9 (the PATH has 0.1.0)"* ]]
@@ -118,7 +119,6 @@ lacks() {  # engine backend host
   # shellcheck disable=SC2016 # the recipe expands the variables.
   echo 'echo "${TMPDIR}" >> "${BUILD_LOG}.tmpdirs"' >> "${LILBEE_REPO}/tools/wheel-build/pack_mistralrs.sh"
   commit_lilbee tmpdir
-  git -C "${LILBEE_REPO}" rev-parse HEAD > "${PACKS}/LILBEE_REF"
   mk release ENGINE=mistralrs
   [ "$status" -eq 0 ]
   [ "$(sort -u "${BUILD_LOG}.tmpdirs" | wc -l)" -eq 2 ]

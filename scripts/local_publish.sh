@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# make publish: publish a batch of packs from this computer, with the lilbee tree of LILBEE_REF, or of
-# LILBEE_REF_INPUT when it is set.
+# make publish: publish a batch of packs from this computer, with the lilbee tree of LILBEE_REF_INPUT
+# (main unless set).
 #
 #   bash scripts/local_publish.sh <pack-dir> <tag-suffix>
 #   RUN=<run-id> ENGINE=<engine> bash scripts/local_publish.sh "" <tag-suffix>
@@ -46,18 +46,18 @@ if [ -z "${RUN:-}" ]; then
   # Every cell, published or not: publish.sh names the release that holds a published one.
   rows="$(mktemp "${root}/.work/rows.XXXXXX")"
   LILBEE_DIR="${tree}" PLAN_ROWS_FILE="${rows}" \
-    bash "${root}/scripts/plan.sh" "${ENGINE:-all}" "" "${root}/cells.yml" > /dev/null
+    bash "${root}/scripts/plan.sh" "${ENGINE:-all}" > /dev/null
   while IFS= read -r pack; do
     name="${pack##*/}"
     awk -v name="${name}" '$5 == name { found = 1 } END { exit !found }' "${rows}" \
       || fail "${name} is not the pack that the plan names for a cell of ${ENGINE:-all}: check its version and build number."
     built_pack "${dir}" "${name}" \
-      || fail "${name} needs ${name}.sha256 with its digest and ${name}.lilbee-commit with the commit ${LILBEE_COMMIT}. Copy the three files from dist/<cell>/."
+      || fail "${name} needs ${name}.sha256 with its digest and ${name}.lilbee-commit with the commit ${LILBEE_COMMIT}. Copy the three files from dist/<cell>/, and give LILBEE_REF_INPUT=<commit> of the build."
   done < <(pack_files "${dir}")
 else
   dir="$(mktemp -d "${root}/.work/run.XXXXXX")"
   built="$(bash "${root}/scripts/fetch_run.sh" "${RUN}" "${ENGINE}" "${tree}" "${LILBEE_COMMIT}" "${dir}")"
-  tag="$(sed -n 's/^tag=//p' <<< "${built}")"
   commit="$(sed -n 's/^commit=//p' <<< "${built}")"
+  tag="${commit}"
 fi
 bash "${root}/scripts/publish_batch.sh" "${tree}" "${dir}" "$2" "${tag}" "${commit}"

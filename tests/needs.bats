@@ -132,7 +132,7 @@ needs() {
 }
 
 @test "the lilbee commit and the any output of the plan are not jobs" {
-  run bash "${SCRIPT}" "$(needs success success success skipped skipped | jq -c '.plan.outputs.lilbee_ref = "abc"')"
+  run bash "${SCRIPT}" "$(needs success success success skipped skipped | jq -c '.plan.outputs.lilbee_commit = "abc"')"
   [ "${status}" -eq 0 ]
 }
 
@@ -165,7 +165,7 @@ needs() {
 
 @test "the check reads the plan output of each build job, and the plan job lists one for each engine" {
   local workflow="${REPO_ROOT}/.github/workflows/build-packs.yml" engine job
-  for engine in $(yq -r '.engines | keys | .[]' "${REPO_ROOT}/cells.yml"); do
+  for engine in llama mistralrs tei ik mlx ovms lemonade; do
     job="${engine}"
     [ "${engine}" != llama ] || job=cell
     [ "$(yq -r ".jobs.plan.outputs.${engine}" "${workflow}")" = "\${{ steps.plan.outputs.${engine} }}" ]

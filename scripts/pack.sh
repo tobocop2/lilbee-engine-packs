@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Build and check one cell of cells.yml into dist/<id>/:
+# Build and check one cell into dist/<id>/:
 #
-#   bash scripts/pack.sh <id> [cells-file]
+#   bash scripts/pack.sh <id>
 #
 # <id> is the cell name, or the engine name and the cell name joined by a dash (ik-linux-x86_64-cpu).
-# The script gets the lilbee tree of LILBEE_REF, exports the cell and the pins of its engine (the cells
-# file and scripts/lilbee_pins.sh),
-# and runs tools/wheel-build/pack_<engine>.sh of that tree with OUT set to the output folder.
+# The script gets the lilbee tree of LILBEE_REF_INPUT (scripts/lilbee_ref.sh: main unless set), reads the
+# cell from engines/cells.yml of that tree and the version pins of its engine from engine-pins.json,
+# exports them, and runs tools/wheel-build/pack_<engine>.sh of the tree with OUT set to the output folder.
 # It exits 2 when this computer cannot build the cell. It fails when the output folder holds another
 # pack archive than the one file that scripts/pack_name.bash names for the cell.
 #
-#   LILBEE_DIR    a lilbee checkout to build in. It must be clean and at the commit of LILBEE_REF.
-#                 Without it, the script fetches LILBEE_REF into a new folder under .work/.
-#   LILBEE_DEV=1  builds in LILBEE_DIR as it is, for a recipe that has no tag. The output goes to dist-dev/.
+#   LILBEE_DIR    a lilbee checkout to build in. It must be clean and at the commit of LILBEE_REF_INPUT.
+#                 Without it, the script fetches that commit into a new folder under .work/.
+#   LILBEE_DEV=1  builds in LILBEE_DIR as it is, for a recipe that is not committed. The output goes to dist-dev/.
 #
 # The script needs git, jq, yq, and what the recipe of the engine needs. It deletes nothing.
 
@@ -21,15 +21,40 @@ set -euo pipefail
 # The mode of each file in the checkout goes into the pack.
 umask 022
 
-id="${1:?usage: pack.sh <id> [cells-file]}"
+id="${1:?usage: pack.sh <id>}"
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cells="${2:-${root}/cells.yml}"
 
 fail() {  # status message
   echo "pack: $2" >&2
   exit "$1"
 }
 
+if [ "${LILBEE_DEV:-0}" = 1 ]; then
+  [ -n "${LILBEE_DIR:-}" ] || fail 1 "LILBEE_DEV=1 needs LILBEE_DIR, the lilbee checkout to build in."
+  tree="${LILBEE_DIR}"
+  dist="dist-dev"
+else
+  ref="$(bash "${root}/scripts/lilbee_ref.sh")"
+  tag="$(sed -n 's/^tag=//p' <<< "${ref}")"
+  fetch_ref="$(sed -n 's/^ref=//p' <<< "${ref}")"
+  commit="$(sed -n 's/^commit=//p' <<< "${ref}")"
+  if [ -n "${LILBEE_DIR:-}" ]; then
+    tree="${LILBEE_DIR}"
+  else
+    mkdir -p "${root}/.work"
+    tree="$(mktemp -d "${root}/.work/lilbee-${commit}.XXXXXX")"
+    git init --quiet "${tree}"
+    git -C "${tree}" fetch --quiet --depth 1 "${LILBEE_REPO:-https://github.com/tobocop2/lilbee}" "${fetch_ref}"
+    git -C "${tree}" checkout --quiet FETCH_HEAD
+  fi
+  [ "$(git -C "${tree}" rev-parse HEAD)" = "${commit}" ] || fail 1 "${tree} is not at commit ${commit} of the lilbee tag ${tag}."
+  changed="$(git -C "${tree}" status --porcelain && git -C "${tree}" status --porcelain --ignored -- packaging)"
+  [ -z "${changed}" ] || fail 1 "${tree} has files that the lilbee tag ${tag} does not hold. Use a fresh checkout:
+${changed}"
+  dist=dist
+fi
+
+cells="${tree}/engines/cells.yml"
 engines="$(yq -r '.engines | @json' "${cells}" | tr -d '\r')"
 found="$(jq -c --arg id "${id}" '[to_entries[] | .key as $engine | .value as $value | $value.cells[]
   | select(.cell == $id or ($engine + "-" + .cell) == $id)
@@ -51,36 +76,12 @@ host="$(this_host)"
 if [ "${host}" != "${want}" ]; then
   fail 2 "cell ${id} needs ${want}; this computer is ${host}. Build it on GitHub: gh workflow run build-packs.yml -f engine=${engine} -f publish=false"
 fi
-
-out="${root}/dist/${id}"
-if [ "${LILBEE_DEV:-0}" = 1 ]; then
-  [ -n "${LILBEE_DIR:-}" ] || fail 1 "LILBEE_DEV=1 needs LILBEE_DIR, the lilbee checkout to build in."
-  tree="${LILBEE_DIR}"
-  out="${root}/dist-dev/${id}"
-else
-  ref="$(bash "${root}/scripts/lilbee_ref.sh" "${root}/LILBEE_REF")"
-  tag="$(sed -n 's/^tag=//p' <<< "${ref}")"
-  fetch_ref="$(sed -n 's/^ref=//p' <<< "${ref}")"
-  commit="$(sed -n 's/^commit=//p' <<< "${ref}")"
-  if [ -n "${LILBEE_DIR:-}" ]; then
-    tree="${LILBEE_DIR}"
-  else
-    mkdir -p "${root}/.work"
-    tree="$(mktemp -d "${root}/.work/lilbee-${commit}.XXXXXX")"
-    git init --quiet "${tree}"
-    git -C "${tree}" fetch --quiet --depth 1 "${LILBEE_REPO:-https://github.com/tobocop2/lilbee}" "${fetch_ref}"
-    git -C "${tree}" checkout --quiet FETCH_HEAD
-  fi
-  [ "$(git -C "${tree}" rev-parse HEAD)" = "${commit}" ] || fail 1 "${tree} is not at commit ${commit} of the lilbee tag ${tag}."
-  changed="$(git -C "${tree}" status --porcelain && git -C "${tree}" status --porcelain --ignored -- packaging)"
-  [ -z "${changed}" ] || fail 1 "${tree} has files that the lilbee tag ${tag} does not hold. Use a fresh checkout:
-${changed}"
-fi
+out="${root}/${dist}/${id}"
 
 # The name that scripts/plan.sh looks up in the releases to skip a published cell. The recipe must write it.
 # shellcheck source=scripts/pack_name.bash
 source "${root}/scripts/pack_name.bash"
-lilbee_pins="$(bash "${root}/scripts/lilbee_pins.sh" "${tree}")"
+lilbee_pins="$(jq -c . "${tree}/engine-pins.json" | tr -d '\r')"
 selected="$(jq -c --argjson lilbee "${lilbee_pins}" '.pins += $lilbee[.engine]' <<< "${selected}" | tr -d '\r')"
 archive="$(jq -r "${PACK_NAME_JQ}"' .pins as $pins | .cell | pack_name($engine; $pins)' \
   --arg engine "${engine}" <<< "${selected}" | tr -d '\r')"
@@ -121,5 +122,5 @@ fi
 # sha256_lines puts -- before the names.
 # shellcheck disable=SC2035
 (cd "${out}" && sha256_lines *)
-# make release takes a pack as built when the lilbee commit beside it is that of LILBEE_REF.
+# make release takes a pack as built when the lilbee commit beside it is the commit that it builds.
 if [ "${LILBEE_DEV:-0}" != 1 ]; then printf '%s\n' "${commit}" > "${out}/${archive}.lilbee-commit"; fi

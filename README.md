@@ -5,9 +5,9 @@ Each release of this repository is one batch of pack archives (`.tar.gz`, or `.z
 
 ## Build a batch
 
-1. Set `LILBEE_REF` to a tag or a commit of `tobocop2/lilbee`. The build uses `tools/wheel-build`, the pack tooling and the engine pin files at that ref. A tag keeps its commit reachable. The run fails if the ref does not exist. The optional input `lilbee_ref` takes the place of the file for one run. `make` reads the same value from `LILBEE_REF_INPUT`.
-2. Run the `Build and publish engine packs` workflow. Pick an engine and give the batch a `tag_suffix` that no earlier tag has. The choice `all` selects every engine of `cells.yml`.
-3. The plan skips each cell whose archive a release already ships, so a run builds only the new cells. To build a published cell again, raise its build number in `cells.yml`.
+1. The list of packs is `engines/cells.yml` of `tobocop2/lilbee`, and the version pins are its `engine-pins.json`. This repository holds no copy. The input `lilbee_ref` names the lilbee tag or commit that a run reads them from, and builds with. The default is `main`, which the run resolves once to a full commit. The run fails if the ref does not exist. For a commit that is not on `main`, give the full commit. `make` reads the same value from `LILBEE_REF_INPUT`.
+2. Run the `Build and publish engine packs` workflow. Pick an engine and give the batch a `tag_suffix` that no earlier tag has. The choice `all` selects every engine of the list.
+3. The plan skips each cell whose archive a release already ships, so a run builds only the new cells. To build a published cell again, raise its build number in `engines/cells.yml` of lilbee.
 4. The plan screens the licence that each cell declares with lilbee's own install check. If lilbee would refuse a cell, the run fails before any build starts.
 5. The workflow builds each pack and checks it as `lilbee engine install` does. Then it creates the draft release with the `GITHUB_TOKEN` of this repository. No other token or secret exists. Set `prerelease` to create the release as a prerelease in the same call.
 6. The publish job then writes `engine-manifest.json` onto the draft, with `tools/write_pack_manifest.py` of lilbee, and publishes the release. If the job fails after it created the draft, delete the draft and use "Re-run failed jobs": it takes the same artifacts, with no new build, while the run keeps them.
@@ -20,17 +20,17 @@ Open the `Build and publish engine packs` workflow on the Actions page and use "
 gh workflow run build-packs.yml --repo tobocop2/lilbee-engine-packs -f engine=tei -f lilbee_ref=<tag or commit> -f tag_suffix=tei-<suffix>
 ```
 
-`engine` selects the engine. `lilbee_ref` is the lilbee tag or commit to build from; leave it out to build from `LILBEE_REF`. `tag_suffix` must be one that no earlier tag has.
+`engine` selects the engine. `lilbee_ref` is the lilbee tag or commit to build from; leave it out to build from `main`. `tag_suffix` must be one that no earlier tag has.
 
 ## Publish the packs of an earlier run
 
 Set `from_run` to the ID of an earlier `Build and publish engine packs` run, with `publish` on. No build job runs. The publish job downloads the packs of that run and takes them through the same checks. Set `engine` to select the engine.
 
-Only a manual run of the default branch of this repository is taken. A run that failed or still runs is taken when each selected cell succeeded, for example after a failed publish job. The run is refused when it did not build each selected cell, when an artifact has expired (they stay 30 days), when a pack does not have the name that the plan gives now, or when a recipe or pin file of the engine differs between the lilbee commit that built the packs and the ref of this publish. The release notes name the lilbee commit that built the packs.
+Only a manual run of the default branch of this repository is taken. A run that failed or still runs is taken when each selected cell succeeded, for example after a failed publish job. The run is refused when it did not build each selected cell, when an artifact has expired (they stay 30 days), when a pack does not have the name that the plan gives now, when a pack names no lilbee commit, or when the list of packs, or a recipe or pin file of the engine, differs between the lilbee commit that built the packs and the ref of this publish. The release notes name the lilbee commit that built the packs.
 
-Give the publish the same `lilbee_ref` as the run. The ref of a publish is `lilbee_ref`, else `LILBEE_REF`. Each build that lilbee starts has a `lilbee_ref`, so its publish needs the same one.
+The ref of a publish is `lilbee_ref`, else `main`. If `main` changed one of those files after the run, give the lilbee commit of the run as `lilbee_ref`.
 
-From your computer: `make publish RUN=<id> ENGINE=<engine> SUFFIX=<suffix> LILBEE_REF_INPUT=<lilbee_ref of the run>`. If the run had no `lilbee_ref`, leave `LILBEE_REF_INPUT` out.
+From your computer: `make publish RUN=<id> ENGINE=<engine> SUFFIX=<suffix> LILBEE_REF_INPUT=<lilbee commit of the run>`.
 
 ## Build and publish without GitHub Actions
 
@@ -44,7 +44,7 @@ This builds each unpublished cell of the engine that your computer can build, ru
 
 The tag suffix is the engine name. For a second batch of an engine on one day, give another one: `make release ENGINE=llama SUFFIX=llama-mac`.
 
-A stopped or failed run can start again: it does not build a cell that is already built in `dist/`. A failed cell publishes nothing. If the upload had started, the command names the draft release that it left. Check that no publish runs, then delete the draft and run the command again.
+A stopped or failed run can start again: with `LILBEE_REF_INPUT` set to the commit of the first run, it does not build a cell that is already built in `dist/`. A failed cell publishes nothing. If the upload had started, the command names the draft release that it left. Check that no publish runs, then delete the draft and run the command again.
 
 Run one publish at a time, and none while a workflow run publishes. GitHub does not stop two releases from holding the same file, so two publishes that run at the same time can both ship a pack. If that happens, delete one of the two releases (`gh release delete <tag> --cleanup-tag`) before the `engine-manifest` workflow of lilbee applies them.
 

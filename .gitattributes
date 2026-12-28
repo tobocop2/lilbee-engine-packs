@@ -1,2 +1,2 @@
-# Windows cells run the scripts and read cells.yml: a CRLF checkout would put \r in the values.
+# Windows cells run these scripts: a CRLF checkout would put \r in their values.
 * text=auto eol=lf

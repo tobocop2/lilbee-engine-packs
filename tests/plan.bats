@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# scripts/plan.sh: the matrix of each job of build-packs.yml, from cells.yml, without the published cells.
+# scripts/plan.sh: the matrix of each job of build-packs.yml, from engines/cells.yml of a lilbee tree, without the published cells.
 
 bats_require_minimum_version 1.5.0
 
@@ -9,13 +9,13 @@ setup() {
   use_stubs
   unset CELL
   SCRIPT="${REPO_ROOT}/scripts/plan.sh"
-  CELLS="${REPO_ROOT}/cells.yml"
-  FIXTURE="${BATS_TEST_TMPDIR}/cells.yml"
+  export LILBEE_DIR="${BATS_TEST_TMPDIR}/lilbee"
+  stand_in_pins "${LILBEE_DIR}"
+  mkdir "${LILBEE_DIR}/engines"
+  FIXTURE="${LILBEE_DIR}/engines/cells.yml"
   PUBLISHED="${BATS_TEST_TMPDIR}/published.txt"
   export GITHUB_STEP_SUMMARY="${BATS_TEST_TMPDIR}/summary.md"
   : > "${PUBLISHED}"
-  export LILBEE_DIR="${BATS_TEST_TMPDIR}/lilbee"
-  stand_in_pins "${LILBEE_DIR}"
   cat > "${FIXTURE}" << 'EOF'
 engines:
   llama:
@@ -59,25 +59,20 @@ published() {
 IK_PACK="ik_llama.cpp-0+git13cffc006b82-4-linux-x86_64-cpu.tar.gz"
 WIN_PACK="llama.cpp-1.13614.1-4-windows-x86_64-cpu.zip"
 
-@test "all selects every engine of the cells file" {
-  run bash "${SCRIPT}" all "" "${CELLS}"
+@test "all selects every engine of the list of the lilbee tree" {
+  run bash "${SCRIPT}" all
   [ "$status" -eq 0 ]
-  [ "$(count llama)" -eq 9 ]
-  [ "$(count mistralrs)" -eq 9 ]
-  [ "$(count tei)" -eq 9 ]
-  [ "$(count ik)" -eq 2 ]
-  [ "$(count mlx)" -eq 1 ]
-  [ "$(count ovms)" -eq 2 ]
-  [ "$(count lemonade)" -eq 2 ]
+  [ "$(count llama)" -eq 2 ]
+  [ "$(count tei)" -eq 1 ]
+  [ "$(count lemonade)" -eq 1 ]
   [ "$(jq -r 'keys_unsorted | join(" ")' <<< "$output")" = "llama mistralrs tei ik mlx ovms lemonade" ]
 }
 
 @test "no argument means all" {
-  cd "${REPO_ROOT}"
   run bash "${SCRIPT}"
   [ "$status" -eq 0 ]
-  [ "$(count llama)" -eq 9 ]
-  [ "$(count tei)" -eq 9 ]
+  [ "$(count llama)" -eq 2 ]
+  [ "$(count tei)" -eq 1 ]
 }
 
 @test "all selects an engine that the cells file adds, which needs a pack name in the name rule" {
@@ -88,23 +83,16 @@ WIN_PACK="llama.cpp-1.13614.1-4-windows-x86_64-cpu.zip"
 }
 
 @test "a name selects that engine alone" {
-  run bash "${SCRIPT}" tei "" "${CELLS}"
+  run bash "${SCRIPT}" tei
   [ "$status" -eq 0 ]
-  [ "$(count tei)" -eq 9 ]
+  [ "$(count tei)" -eq 1 ]
   [ "$(count llama)" -eq 0 ]
   [ "$(count mistralrs)" -eq 0 ]
   [ "$(count ik)" -eq 0 ]
 }
 
-@test "ik runs by name" {
-  run bash "${SCRIPT}" ik "" "${CELLS}"
-  [ "$status" -eq 0 ]
-  [ "$(count ik)" -eq 2 ]
-  [ "$(count llama)" -eq 0 ]
-}
-
-@test "an unknown engine fails and names the engines of the cells file" {
-  run bash "${SCRIPT}" openvino "" "${CELLS}"
+@test "an unknown engine fails and names the engines of the list" {
+  run bash "${SCRIPT}" openvino
   [ "$status" -eq 1 ]
   [[ "$output" == *"unknown engine 'openvino'. Use all, llama, mistralrs, tei, ik, mlx, ovms, lemonade."* ]]
 }
@@ -128,7 +116,7 @@ WIN_PACK="llama.cpp-1.13614.1-4-windows-x86_64-cpu.zip"
 }
 
 @test "the output is one line, which a step output requires" {
-  run bash "${SCRIPT}" all "" "${CELLS}"
+  run bash "${SCRIPT}" all "" "${FIXTURE}"
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 1 ]
 }
@@ -155,37 +143,27 @@ WIN_PACK="llama.cpp-1.13614.1-4-windows-x86_64-cpu.zip"
 }
 
 @test "a cell that does not exist fails instead of selecting nothing" {
-  run bash "${SCRIPT}" all no-such-cell "${CELLS}"
+  run bash "${SCRIPT}" all no-such-cell "${FIXTURE}"
   [ "$status" -eq 1 ]
   [[ "$output" == *"no cell"*"no-such-cell"* ]]
 }
 
 @test "a cell of an engine that is not selected fails" {
-  run bash "${SCRIPT}" llama tei-linux-x86_64-cpu "${CELLS}"
+  run bash "${SCRIPT}" llama tei-cpu "${FIXTURE}"
   [ "$status" -eq 1 ]
 }
 
-@test "the llama engine plans one OpenVINO cell" {
-  run bash "${SCRIPT}" llama linux-x86_64-openvino "${CELLS}"
-  [ "$status" -eq 0 ]
-  [ "$(count llama)" -eq 1 ]
-  [ "$(jq -c '.llama[0] | [.cell, .backend, .runner, .platform, .build_number]' <<< "$output")" = '["linux-x86_64-openvino","openvino","ubuntu-22.04","manylinux_2_34_x86_64",2]' ]
-  [ "$(jq -r '.llama[0].license' <<< "$output")" = "MIT AND Apache-2.0 AND BSD-2-Clause" ]
-  [ "$(jq -r '.llama[0].timeout' <<< "$output")" -eq 90 ]
-}
-
 @test "the cells keep the order of the file" {
-  run bash "${SCRIPT}" llama "" "${CELLS}"
+  run bash "${SCRIPT}" llama
   [ "$status" -eq 0 ]
-  [ "$(jq -r '.llama[0].cell' <<< "$output")" = "windows-x86_64-cpu" ]
-  [ "$(jq -r '.llama[-1].cell' <<< "$output")" = "linux-x86_64-rocm" ]
+  [ "$(jq -r '[.llama[].cell] | join(" ")' <<< "$output")" = "win-cpu linux-cpu" ]
 }
 
 @test "make plan prints the same JSON as the script" {
   cd "${REPO_ROOT}"
   run make --no-print-directory plan ENGINE=ik
   [ "$status" -eq 0 ]
-  [ "$output" = "$(bash "${SCRIPT}" ik "" "${CELLS}")" ]
+  [ "$output" = "$(bash "${SCRIPT}" ik)" ]
 }
 
 @test "a published cell is dropped, and stderr and the step summary name it and its release" {
@@ -271,10 +249,25 @@ WIN_PACK="llama.cpp-1.13614.1-4-windows-x86_64-cpu.zip"
 }
 
 @test "a lilbee tree without a pin key fails the plan" {
-  : > "${LILBEE_DIR}/engines/tei.env"
-  run --separate-stderr bash "${SCRIPT}" tei "" "${FIXTURE}"
+  jq 'del(.tei.PACK_VERSION)' "${LILBEE_DIR}/engine-pins.json" > "${BATS_TEST_TMPDIR}/pins.json"
+  cp "${BATS_TEST_TMPDIR}/pins.json" "${LILBEE_DIR}/engine-pins.json"
+  run --separate-stderr bash "${SCRIPT}" tei
   [ "$status" -ne 0 ]
-  [[ "$stderr" == *"engines/tei.env has no TEI_REPO"* ]]
+  [[ "$stderr" == *"the engine tei has no PACK_VERSION pin"* ]]
+}
+
+@test "a lilbee tree without engine-pins.json fails the plan" {
+  mv "${LILBEE_DIR}/engine-pins.json" "${BATS_TEST_TMPDIR}/aside.json"
+  run --separate-stderr bash "${SCRIPT}" all
+  [ "$status" -ne 0 ]
+  [[ "$stderr" == *"engine-pins.json"* ]]
+}
+
+@test "a lilbee tree without a list of cells fails the plan" {
+  mv "${FIXTURE}" "${BATS_TEST_TMPDIR}/aside.yml"
+  run --separate-stderr bash "${SCRIPT}" all
+  [ "$status" -ne 0 ]
+  [[ "$stderr" == *"cells.yml"* ]]
 }
 
 @test "a plan without LILBEE_DIR fails" {

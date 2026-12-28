@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Print the build matrix of each job as one line of JSON, from cells.yml:
+# Print the build matrix of each job as one line of JSON, from the cells of a lilbee tree:
 #
 #   bash scripts/plan.sh [engine] [cell] [cells-file] [published-file]
 #
@@ -15,7 +15,8 @@
 # no matching cell gets an empty list. A name that matches no cell of any
 # selected engine fails, so a typo cannot make a run that builds nothing.
 #
-# LILBEE_DIR names the lilbee tree of LILBEE_REF, which holds the version of each engine (scripts/lilbee_pins.sh).
+# LILBEE_DIR names the lilbee tree of this run. It holds the cells (engines/cells.yml, unless cells-file
+# names another) and the version of each engine (engine-pins.json).
 #
 # published-file holds one "<asset file name> <release tag>" line for each asset that a release ships
 # (scripts/published.sh writes it). The plan drops each selected cell whose archive file name
@@ -30,7 +31,8 @@ set -euo pipefail
 
 engine="${1:-all}"
 cell="${2:-}"
-cells="${3:-cells.yml}"
+lilbee="${LILBEE_DIR:?plan: set LILBEE_DIR to the lilbee tree of this run.}"
+cells="${3:-${lilbee}/engines/cells.yml}"
 published="${4:-}"
 
 # shellcheck source=scripts/pack_name.bash
@@ -42,8 +44,7 @@ if [ "${engine}" != all ] && ! jq -e --arg engine "${engine}" 'has($engine)' <<<
   exit 1
 fi
 
-lilbee="${LILBEE_DIR:?plan: set LILBEE_DIR to the lilbee tree of LILBEE_REF.}"
-lilbee_pins="$(bash "$(dirname "${BASH_SOURCE[0]}")/lilbee_pins.sh" "${lilbee}")"
+lilbee_pins="$(jq -c . "${lilbee}/engine-pins.json" | tr -d '\r')"
 
 shipped='{}'
 if [ -n "${published}" ]; then

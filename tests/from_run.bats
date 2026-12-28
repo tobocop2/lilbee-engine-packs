@@ -15,7 +15,6 @@ setup() {
   mkdir -p "${STUB_GH_RUN}/files"
   jq -n '{path: ".github/workflows/build-packs.yml", head_sha: "abc123", event: "workflow_dispatch",
     head_repository: {full_name: "tobocop2/lilbee-engine-packs"}, head_branch: "main"}' > "${STUB_GH_RUN}/run.json"
-  echo "${COMMIT}" > "${STUB_GH_RUN}/LILBEE_REF"
   local cell name jobs='[]' artifacts='[]'
   for cell in "mistralrs-linux-cpu ${CPU}" "mistralrs-linux-cuda ${CUDA}" "mistralrs-mac ${MAC}" "mistralrs-win ${WIN}"; do
     name="${cell#* }"
@@ -26,6 +25,7 @@ setup() {
     jobs="$(jq -c --arg name "${cell}" '. + [{name: $name, conclusion: "success"}]' <<< "${jobs}")"
     artifacts="$(jq -c --arg name "engine-pack-${cell}" '. + [{name: $name, expired: false}]' <<< "${artifacts}")"
   done
+  built_at "${COMMIT}"
   jq -n --argjson jobs "${jobs}" '{jobs: $jobs}' > "${STUB_GH_RUN}/jobs.json"
   jq -n --argjson artifacts "${artifacts}" '{artifacts: $artifacts}' > "${STUB_GH_RUN}/artifacts.json"
 }
@@ -45,12 +45,11 @@ change() {  # file jq-filter
   mv "${STUB_GH_RUN}/$1.new" "${STUB_GH_RUN}/$1"
 }
 
-# A new commit of lilbee that changes one file, named by LILBEE_REF. The run stays on the first commit.
+# A new commit of lilbee that changes one file, the new head of main. The run stays on the first commit.
 next_commit() {  # file
   mkdir -p "$(dirname "${LILBEE_REPO}/$1")"
   echo "# changed" >> "${LILBEE_REPO}/$1"
   commit_lilbee next
-  git -C "${LILBEE_REPO}" rev-parse HEAD > "${PACKS}/LILBEE_REF"
 }
 
 @test "the packs of the run are published with no build, after the same checks" {
@@ -123,25 +122,36 @@ next_commit() {  # file
 }
 
 @test "a pack whose name the plan does not give now is refused" {
-  sed -i.bak 's/cell: mistralrs-mac, build_number: 1/cell: mistralrs-mac, build_number: 2/' "${PACKS}/cells.yml"
+  local files="${STUB_GH_RUN}/files/engine-pack-mistralrs-mac"
+  mv "${files}/${MAC}" "${files}/mistral.rs-0.9.4-1-macos-arm64-metal.tar.gz"
+  mv "${files}/${MAC}.lilbee-commit" "${files}/mistral.rs-0.9.4-1-macos-arm64-metal.tar.gz.lilbee-commit"
   publish_run
-  refused "the plan now names mistral.rs-0.9.5-2-macos-arm64-metal.tar.gz"
+  refused "the plan now names ${MAC}"
   [[ "$output" != *"LILBEE_REF_INPUT"* ]]
 }
 
 @test "a pack of another lilbee commit with another name is refused with the lilbee_ref to give" {
   other_commit docs/readme.md
   built_at "${OTHER}"
-  sed -i.bak 's/cell: mistralrs-mac, build_number: 1/cell: mistralrs-mac, build_number: 2/' "${PACKS}/cells.yml"
+  git -C "${LILBEE_REPO}" reset -q --hard "${COMMIT}"
+  raise_mac
+  unset LILBEE_REF_INPUT
   publish_run
   refused "Give this publish the lilbee_ref of the run, ${OTHER} (with make publish: LILBEE_REF_INPUT=${OTHER})."
+  [[ "$output" == *"the plan now names mistral.rs-0.9.5-2-macos-arm64-metal.tar.gz"* ]]
 }
 
-# A new commit of lilbee that changes one file. LILBEE_REF keeps the first commit.
+# A new commit of lilbee that changes one file. This publish keeps the first commit.
 other_commit() {  # file
   next_commit "$1"
-  OTHER="$(cat "${PACKS}/LILBEE_REF")"
-  echo "${COMMIT}" > "${PACKS}/LILBEE_REF"
+  OTHER="$(git -C "${LILBEE_REPO}" rev-parse HEAD)"
+  export LILBEE_REF_INPUT="${COMMIT}"
+}
+
+# The list of lilbee gives the Mac cell its next build number.
+raise_mac() {
+  sed -i.bak 's/cell: mistralrs-mac, build_number: 1/cell: mistralrs-mac, build_number: 2/' "${LILBEE_REPO}/engines/cells.yml"
+  commit_lilbee raise
 }
 
 # Each pack of the run says which lilbee commit built it, as scripts/pack.sh writes it.
@@ -152,7 +162,7 @@ built_at() {  # commit
   done
 }
 
-@test "the notes name the commit that the packs name, not LILBEE_REF of the run" {
+@test "the notes name the commit that the packs name, not the commit of this publish" {
   other_commit docs/readme.md
   built_at "${OTHER}"
   publish_run
@@ -160,11 +170,11 @@ built_at() {  # commit
   grep -qF "(commit ${OTHER})" "${STUB_GH_STATE}/engine-packs-${TODAY}-again.notes"
 }
 
-@test "a recipe that differs between the commit of the packs and LILBEE_REF is refused" {
+@test "a recipe that differs between the commit of the packs and of this publish is refused" {
   other_commit tools/wheel-build/pack_mistralrs.sh
   built_at "${OTHER}"
   publish_run
-  refused "the mistralrs recipe or pins differ"
+  refused "the list of cells, or the mistralrs recipe or pins, differ"
   [[ "$output" == *"Give this publish the lilbee_ref of the run, ${OTHER} (with make publish: LILBEE_REF_INPUT=${OTHER})."* ]]
 }
 
@@ -200,7 +210,7 @@ built_at() {  # commit
 @test "a recipe of the engine that differs is refused" {
   next_commit tools/wheel-build/pack_mistralrs.sh
   publish_run
-  refused "the mistralrs recipe or pins differ"
+  refused "the list of cells, or the mistralrs recipe or pins, differ"
 }
 
 @test "a shared recipe file that differs is refused" {
@@ -248,7 +258,7 @@ built_at() {  # commit
 }
 
 # The run block of the step, run as the workflow runs it.
-@test "the from_run step fills the pack folder and gives the tag and commit of the run" {
+@test "the from_run step fills the pack folder and gives the commit of the packs" {
   workflow="${REPO_ROOT}/.github/workflows/build-packs.yml"
   yq -r '.jobs.publish.steps[] | select(.id == "earlier") | .run' "${workflow}" > "${BATS_TEST_TMPDIR}/step.sh"
   git clone -q "${LILBEE_REPO}" "${PACKS}/lilbee"
@@ -256,37 +266,8 @@ built_at() {  # commit
   FROM_RUN=77 ENGINE=mistralrs LILBEE_COMMIT="${COMMIT}" GITHUB_REPOSITORY=tobocop2/lilbee-engine-packs \
     GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/output" run bash "${BATS_TEST_TMPDIR}/step.sh"
   [ "$status" -eq 0 ]
-  [ "$(cat "${BATS_TEST_TMPDIR}/output")" = "tag=${COMMIT}"$'\n'"commit=${COMMIT}" ]
+  [ "$(cat "${BATS_TEST_TMPDIR}/output")" = "commit=${COMMIT}" ]
   [ -f "packs/${CPU}" ]
-}
-
-@test "the from_run step keeps the tag of LILBEE_REF when the packs name its commit" {
-  workflow="${REPO_ROOT}/.github/workflows/build-packs.yml"
-  yq -r '.jobs.publish.steps[] | select(.id == "earlier") | .run' "${workflow}" > "${BATS_TEST_TMPDIR}/step.sh"
-  git -C "${LILBEE_REPO}" tag pin-1
-  echo pin-1 > "${STUB_GH_RUN}/LILBEE_REF"
-  built_at "${COMMIT}"
-  git clone -q "${LILBEE_REPO}" "${PACKS}/lilbee"
-  cd "${PACKS}"
-  FROM_RUN=77 ENGINE=mistralrs LILBEE_COMMIT="${COMMIT}" GITHUB_REPOSITORY=tobocop2/lilbee-engine-packs \
-    GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/output" run bash "${BATS_TEST_TMPDIR}/step.sh"
-  [ "$status" -eq 0 ]
-  [ "$(cat "${BATS_TEST_TMPDIR}/output")" = "tag=pin-1"$'\n'"commit=${COMMIT}" ]
-}
-
-@test "the from_run step gives the commit of the packs as the tag when LILBEE_REF names another" {
-  workflow="${REPO_ROOT}/.github/workflows/build-packs.yml"
-  yq -r '.jobs.publish.steps[] | select(.id == "earlier") | .run' "${workflow}" > "${BATS_TEST_TMPDIR}/step.sh"
-  git -C "${LILBEE_REPO}" tag pin-1
-  echo pin-1 > "${STUB_GH_RUN}/LILBEE_REF"
-  other_commit docs/readme.md
-  built_at "${OTHER}"
-  git clone -q "${LILBEE_REPO}" "${PACKS}/lilbee"
-  cd "${PACKS}"
-  FROM_RUN=77 ENGINE=mistralrs LILBEE_COMMIT="${OTHER}" GITHUB_REPOSITORY=tobocop2/lilbee-engine-packs \
-    GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/output" run bash "${BATS_TEST_TMPDIR}/step.sh"
-  [ "$status" -eq 0 ]
-  [ "$(cat "${BATS_TEST_TMPDIR}/output")" = "tag=${OTHER}"$'\n'"commit=${OTHER}" ]
 }
 
 @test "a run that cannot be read is refused" {
@@ -296,9 +277,22 @@ built_at() {  # commit
 }
 
 @test "a run of a lilbee commit that cannot be fetched is refused" {
-  echo 0000000000000000000000000000000000000000 > "${STUB_GH_RUN}/LILBEE_REF"
+  built_at 0000000000000000000000000000000000000000
   publish_run
   refused "cannot be fetched"
+}
+
+@test "a pack with no lilbee commit file is refused" {
+  mv "${STUB_GH_RUN}/files/engine-pack-mistralrs-mac/${MAC}.lilbee-commit" "${BATS_TEST_TMPDIR}/aside"
+  publish_run
+  refused "${MAC} of the run 77 names no lilbee commit"
+}
+
+@test "a list of cells that differs is refused" {
+  other_commit engines/cells.yml
+  built_at "${OTHER}"
+  publish_run
+  refused "engines/cells.yml"
 }
 
 @test "a run of a pull request is refused" {
