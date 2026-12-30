@@ -26,11 +26,13 @@ gh workflow run build-packs.yml --repo tobocop2/lilbee-engine-packs -f engine=te
 
 The Linux llama.cpp, ik_llama.cpp and text-embeddings-inference builds use sccache, so a second build of the same source takes its objects from a cache. The cache of each cell is one asset of the prerelease `compiler-cache` (`<cell>.tar`, at most 2000 MiB of objects). It does not expire.
 
-A build reads the cache and never needs it. If the asset is missing or broken, the log says `compiler cache: none` and the build compiles every object. sccache keys each object on its source, arguments and compiler, so a new commit or build image compiles again.
+A build reads the cache and never needs it. If the asset is missing or is not a whole archive, the log says `compiler cache: none` and the build compiles every object. sccache finds an object by a hash of the compiler, its arguments and its inputs, not of the commit or the build image. So a later commit or a new build image uses an object again when those do not change.
 
-Only a run of this repository's `main` branch that builds a commit of lilbee `main` writes the cache. Such a run uploads from the job "Keep the compiler cache", which is the only build job with write access. Everyone with write access to this repository can also change the release by hand.
+Only a run of this repository's `main` branch that builds a commit of lilbee `main` writes the cache, and only from a build that succeeded. The job "Keep the compiler cache" uploads it and runs no build. That job and the publish job are the jobs with write access to releases. Everyone with write access to this repository can also change the release by hand.
 
-To build a cell from nothing, delete its asset: `gh release delete-asset compiler-cache <cell>.tar --repo tobocop2/lilbee-engine-packs`.
+When a cache is at 90 % of its limit or more, the run shows a warning. Above the limit, sccache removes old objects, and a later build compiles them again.
+
+Objects stay in the cache after a pin goes back, until a person deletes the asset. To build a cell from nothing, delete its asset: `gh release delete-asset compiler-cache <cell>.tar --repo tobocop2/lilbee-engine-packs`.
 
 Windows and macOS builds use no compiler cache.
 

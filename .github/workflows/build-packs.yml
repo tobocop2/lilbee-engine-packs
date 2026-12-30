@@ -182,13 +182,20 @@ jobs:
         if: runner.os == 'Windows' && matrix.backend == 'vulkan'
         run: cygpath -w "$(cygpath -u "${VULKAN_SDK}")/runtime/x64" >> "${GITHUB_PATH}"
 
-      - name: Restore the compiler cache
+      - id: restore
+        name: Restore the compiler cache
         if: runner.os == 'Linux'
         timeout-minutes: 15
         continue-on-error: true
         run: bash scripts/compiler_cache.sh restore "${CELL}"
         env:
           GH_TOKEN: ${{ github.token }}
+
+      # A step that reaches its time limit is stopped before its script can say so.
+      - name: Say that the compiler cache was not restored
+        if: steps.restore.outcome == 'failure'
+        run: |
+          echo "::warning::compiler cache: the restore of ${CELL} failed or reached its time limit of 15 minutes. The build compiles every object."
 
       - name: Build and check the pack
         run: bash scripts/pack.sh "${CELL}"
@@ -203,13 +210,13 @@ jobs:
           retention-days: 30
 
       - name: Pack the compiler cache
-        if: ${{ !cancelled() && env.SCCACHE_DIR != '' && needs.plan.outputs.cache_write == 'true' }}
+        if: ${{ env.SCCACHE_DIR != '' && needs.plan.outputs.cache_write == 'true' }}
         timeout-minutes: 15
         continue-on-error: true
         run: bash scripts/compiler_cache.sh pack "${CELL}" "${RUNNER_TEMP}/compiler-cache"
 
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() && env.SCCACHE_DIR != '' && needs.plan.outputs.cache_write == 'true' }}
+        if: ${{ env.SCCACHE_DIR != '' && needs.plan.outputs.cache_write == 'true' }}
         timeout-minutes: 15
         continue-on-error: true
         with:
@@ -323,13 +330,20 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y qemu-user-static
 
-      - name: Restore the compiler cache
+      - id: restore
+        name: Restore the compiler cache
         if: matrix.os == 'linux'
         timeout-minutes: 15
         continue-on-error: true
         run: bash scripts/compiler_cache.sh restore "${CELL}"
         env:
           GH_TOKEN: ${{ github.token }}
+
+      # A step that reaches its time limit is stopped before its script can say so.
+      - name: Say that the compiler cache was not restored
+        if: steps.restore.outcome == 'failure'
+        run: |
+          echo "::warning::compiler cache: the restore of ${CELL} failed or reached its time limit of 15 minutes. The build compiles every object."
 
       - name: Build and check the pack
         run: bash scripts/pack.sh "${CELL}"
@@ -344,13 +358,13 @@ jobs:
           retention-days: 30
 
       - name: Pack the compiler cache
-        if: ${{ !cancelled() && env.SCCACHE_DIR != '' && needs.plan.outputs.cache_write == 'true' }}
+        if: ${{ env.SCCACHE_DIR != '' && needs.plan.outputs.cache_write == 'true' }}
         timeout-minutes: 15
         continue-on-error: true
         run: bash scripts/compiler_cache.sh pack "${CELL}" "${RUNNER_TEMP}/compiler-cache"
 
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() && env.SCCACHE_DIR != '' && needs.plan.outputs.cache_write == 'true' }}
+        if: ${{ env.SCCACHE_DIR != '' && needs.plan.outputs.cache_write == 'true' }}
         timeout-minutes: 15
         continue-on-error: true
         with:
@@ -397,13 +411,20 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Restore the compiler cache
+      - id: restore
+        name: Restore the compiler cache
         if: runner.os == 'Linux'
         timeout-minutes: 15
         continue-on-error: true
         run: bash scripts/compiler_cache.sh restore "${CELL}"
         env:
           GH_TOKEN: ${{ github.token }}
+
+      # A step that reaches its time limit is stopped before its script can say so.
+      - name: Say that the compiler cache was not restored
+        if: steps.restore.outcome == 'failure'
+        run: |
+          echo "::warning::compiler cache: the restore of ${CELL} failed or reached its time limit of 15 minutes. The build compiles every object."
 
       - name: Build and check the pack
         run: bash scripts/pack.sh "${CELL}"
@@ -418,13 +439,13 @@ jobs:
           retention-days: 30
 
       - name: Pack the compiler cache
-        if: ${{ !cancelled() && env.SCCACHE_DIR != '' && needs.plan.outputs.cache_write == 'true' }}
+        if: ${{ env.SCCACHE_DIR != '' && needs.plan.outputs.cache_write == 'true' }}
         timeout-minutes: 15
         continue-on-error: true
         run: bash scripts/compiler_cache.sh pack "${CELL}" "${RUNNER_TEMP}/compiler-cache"
 
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() && env.SCCACHE_DIR != '' && needs.plan.outputs.cache_write == 'true' }}
+        if: ${{ env.SCCACHE_DIR != '' && needs.plan.outputs.cache_write == 'true' }}
         timeout-minutes: 15
         continue-on-error: true
         with:
@@ -575,15 +596,17 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  # The one job that writes the compiler cache. It runs no build, so only this job has the write permission.
+  # The one job that writes the compiler cache. It runs no build. No build job has write access.
   keep-cache:
     name: Keep the compiler cache
     needs: [plan, cell, tei, ik]
-    if: ${{ !cancelled() && needs.plan.outputs.cache_write == 'true' }}
+    # A run with no llama, tei or ik cell has no cache to download.
+    if: ${{ !cancelled() && needs.plan.outputs.cache_write == 'true' && (needs.cell.result != 'skipped' || needs.tei.result != 'skipped' || needs.ik.result != 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     continue-on-error: true
     permissions:
+      actions: read
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
@@ -597,11 +620,8 @@ jobs:
           set -euo pipefail
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache
           df -h / | tail -1
-      - uses: actions/download-artifact@v8
-        with:
-          path: caches
-          pattern: compiler-cache-*
-          merge-multiple: true
+      - name: Download the caches of this run
+        run: bash scripts/compiler_cache.sh download caches
       - name: Upload the caches to the release
         run: bash scripts/compiler_cache.sh publish caches
 
