@@ -1,7 +1,7 @@
 # lilbee engine packs
 
 Engine packs for [lilbee](https://github.com/tobocop2/lilbee): llama.cpp, mistral.rs, text-embeddings-inference, ik_llama.cpp, mlx, OpenVINO Model Server and Lemonade.
-Each release of this repository is one batch of pack archives (`.tar.gz`, or `.zip` for Windows). A batch has its own tag. The publish job creates it as a draft, adds `engine-manifest.json` and publishes it. Nothing edits a published release.
+Each release of this repository is one batch of pack archives (`.tar.gz`, or `.zip` for Windows). A batch has its own tag. The publish job creates it as a draft, adds `engine-manifest.json` and publishes it. Nothing edits a published release of packs. The one release that runs do edit is `compiler-cache`, which holds no pack.
 
 ## Build a batch
 
@@ -21,6 +21,18 @@ gh workflow run build-packs.yml --repo tobocop2/lilbee-engine-packs -f engine=te
 ```
 
 `engine` selects the engine. `lilbee_ref` is the lilbee tag or commit to build from; leave it out to build from `main`. `tag_suffix` must be one that no earlier tag has.
+
+## Compiler cache
+
+The Linux llama.cpp, ik_llama.cpp and text-embeddings-inference builds use sccache, so a second build of the same source takes its objects from a cache. The cache of each cell is one asset of the prerelease `compiler-cache` (`<cell>.tar`, at most 2000 MiB of objects). It does not expire.
+
+A build reads the cache and never needs it. If the asset is missing or broken, the log says `compiler cache: none` and the build compiles every object. sccache keys each object on its source, arguments and compiler, so a new commit or build image compiles again.
+
+Only a run of this repository's `main` branch that builds a commit of lilbee `main` writes the cache. Such a run uploads from the job "Keep the compiler cache", which is the only build job with write access. Everyone with write access to this repository can also change the release by hand.
+
+To build a cell from nothing, delete its asset: `gh release delete-asset compiler-cache <cell>.tar --repo tobocop2/lilbee-engine-packs`.
+
+Windows and macOS builds use no compiler cache.
 
 ## Publish the packs of an earlier run
 

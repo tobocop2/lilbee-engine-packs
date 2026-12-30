@@ -492,7 +492,7 @@ llama_recipe() {
 }
 
 @test "the llama job is the checkouts, the disk steps, the tools and one step that builds and checks the pack" {
-  local job='.jobs.cell' workflow="${REPO_ROOT}/.github/workflows/build-packs.yml"
+  local job='.jobs.cell' workflow="$(without_cache_steps)"
   [ "$(yq -r "[${job}.steps[] | .uses // .name] | @json" "${workflow}")" = '["actions/checkout@v7","actions/checkout@v7","Free disk space for the Vulkan and ROCm build","Free disk space for the CUDA build","actions/setup-python@v7","Install the pinned yq","Jimver/cuda-toolkit@b8bf9c6c28f8a92fbb04dcfcaee872e60c57462d","jakoch/install-vulkan-sdk-action@a1ad645e5ad5074820eecac037d488aa236da65c","Put the Vulkan loader on PATH","Build and check the pack","actions/upload-artifact@v7"]' ]
   [ "$(yq -r "${job}.steps[] | select(.name == \"Build and check the pack\") | .run" "${workflow}")" = 'bash scripts/pack.sh "${CELL}"' ]
   [ "$(yq -r "${job}.steps[-2].name" "${workflow}")" = 'Build and check the pack' ]
@@ -505,7 +505,7 @@ llama_recipe() {
 }
 
 @test "a step of the llama job that fails fails the job, and only the disk, yq and Windows toolkit steps have a condition" {
-  local workflow="${REPO_ROOT}/.github/workflows/build-packs.yml" flags
+  local workflow="$(without_cache_steps)" flags
   flags="$(yq '.jobs.cell | .. | select(tag == "!!map") | has("continue-on-error")' "${workflow}" | sort -u)"
   [ "${flags}" = false ]
   [ "$(yq -r '.jobs.cell.defaults.run.shell' "${workflow}")" = bash ]
@@ -566,7 +566,7 @@ echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"' ]
 }
 
 @test "the tei job is the checkouts, Python, the steps of a runner and one pack step" {
-  local job='.jobs.tei' workflow="${REPO_ROOT}/.github/workflows/build-packs.yml"
+  local job='.jobs.tei' workflow="$(without_cache_steps)"
   [ "$(yq -r "[${job}.steps[] | .uses // .name] | @json" "${workflow}")" = '["actions/checkout@v7","actions/checkout@v7","actions/setup-python@v7","Free disk space for the CUDA build","Install the CPU emulator","Build and check the pack","actions/upload-artifact@v7"]' ]
   [ "$(yq -r "${job}.steps[] | select(.name == \"Build and check the pack\") | .run" "${workflow}")" = 'bash scripts/pack.sh "${CELL}"' ]
   [ "$(yq -r "[${job}.steps[] | select(.if) | .if] | @json" "${workflow}")" = "[\"matrix.cc != ''\",\"matrix.os == 'linux'\"]" ]
@@ -579,7 +579,7 @@ echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"' ]
 }
 
 @test "a step of the tei job that fails fails the job" {
-  local workflow="${REPO_ROOT}/.github/workflows/build-packs.yml"
+  local workflow="$(without_cache_steps)"
   [ "$(yq '.jobs.tei | .. | select(tag == "!!map") | has("continue-on-error")' "${workflow}" | sort -u)" = false ]
   [ "$(yq -r '.jobs.tei.defaults.run.shell' "${workflow}")" = bash ]
   [ "$(yq '[.jobs.tei.steps[] | select(has("shell"))] | length' "${workflow}")" -eq 0 ]
@@ -598,7 +598,7 @@ echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"' ]
 }
 
 @test "the ik job is the checkouts, the disk step, Python and one pack step" {
-  local job='.jobs.ik' workflow="${REPO_ROOT}/.github/workflows/build-packs.yml"
+  local job='.jobs.ik' workflow="$(without_cache_steps)"
   [ "$(yq -r "[${job}.steps[] | .uses // .name] | @json" "${workflow}")" = '["actions/checkout@v7","actions/checkout@v7","Free disk space for the build","actions/setup-python@v7","Build and check the pack","actions/upload-artifact@v7"]' ]
   [ "$(yq -r "${job}.steps[] | select(.name == \"Build and check the pack\") | .run" "${workflow}")" = 'bash scripts/pack.sh "${CELL}"' ]
   [[ "$(yq -r "${job}.steps[] | select(.name == \"Free disk space for the build\") | .run" "${workflow}")" == *"sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache
@@ -613,7 +613,7 @@ echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"' ]
 }
 
 @test "a step of the ik job that fails fails the job, and no step has a condition" {
-  local workflow="${REPO_ROOT}/.github/workflows/build-packs.yml"
+  local workflow="$(without_cache_steps)"
   [ "$(yq '.jobs.ik | .. | select(tag == "!!map") | has("continue-on-error")' "${workflow}" | sort -u)" = false ]
   [ "$(yq -r '.jobs.ik.defaults.run.shell' "${workflow}")" = bash ]
   [ "$(yq '[.jobs.ik.steps[] | select(has("shell"))] | length' "${workflow}")" -eq 0 ]

@@ -254,7 +254,7 @@ built_at() {  # commit
   [ "$(yq '.jobs.plan.steps[] | select(.id == "plan") | .env.FROM_RUN' "${workflow}")" = '${{ inputs.from_run }}' ]
   [ "$(yq '.jobs.publish.steps[] | select(.id == "earlier") | .if' "${workflow}")" = "inputs.from_run != ''" ]
   [ "$(yq '.jobs.publish.steps[] | select(.uses == "actions/download-artifact@v8") | .if' "${workflow}")" = "inputs.from_run == ''" ]
-  [ "$(yq '[.jobs[].steps[] | select(.uses == "actions/upload-artifact@v7") | .with."retention-days"] | unique | .[]' "${workflow}")" = 30 ]
+  [ "$(yq '[.jobs[].steps[] | select(.uses == "actions/upload-artifact@v7") | .with."retention-days"] | unique | .[]' "$(without_cache_steps)")" = 30 ]
 }
 
 # The run block of the step, run as the workflow runs it.
