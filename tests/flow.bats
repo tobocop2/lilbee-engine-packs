@@ -132,6 +132,7 @@ c.whl engine-packs-1" ]
 }
 
 @test "the plan lists the published packs, gets the lilbee tree, plans, and then screens the licences" {
+  WORKFLOW="$(without_cache_steps)"
   [ "$(steps plan)" = "actions/checkout@v7 | pin | List the published packs | actions/checkout@v7 | plan | astral-sh/setup-uv@v7 | Screen the licence of each planned cell" ]
   [ "$(yq -r '.jobs.plan.steps[] | select(.name == "List the published packs") | .run' "${WORKFLOW}")" = 'bash scripts/published.sh > published.txt' ]
   [ "$(yq -r '.jobs.plan.env.GH_TOKEN' "${WORKFLOW}")" = '${{ github.token }}' ]

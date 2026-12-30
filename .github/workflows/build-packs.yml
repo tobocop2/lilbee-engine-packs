@@ -12,6 +12,8 @@ name: Build and publish engine packs
 # from_run publishes the packs of an earlier run (scripts/fetch_run.sh): every build job then gets no cell.
 # lilbee's own install checks gate the run: the plan screens the licence that each cell declares, and the
 # publish job checks each pack before the release. Both run tools/check_pack_licences.py of the lilbee tag.
+# The Linux llama, ik and tei builds keep their compiler cache on the prerelease compiler-cache
+# (scripts/compiler_cache.sh).
 on:
   workflow_dispatch:
     inputs:
@@ -65,12 +67,18 @@ jobs:
       lemonade: ${{ steps.plan.outputs.lemonade }}
       any: ${{ steps.plan.outputs.any }}
       from_run: ${{ steps.plan.outputs.from_run }}
+      cache_write: ${{ steps.cache.outputs.write }}
     steps:
       - uses: actions/checkout@v7
       - id: pin
         run: bash scripts/lilbee_ref.sh >> "$GITHUB_OUTPUT"
         env:
           LILBEE_REF_INPUT: ${{ inputs.lilbee_ref }}
+      # Only a run of main that builds a commit of lilbee main writes the compiler cache.
+      - id: cache
+        run: echo "write=$(bash scripts/compiler_cache.sh may-write "${GITHUB_REF}" "${COMMIT}")" >> "$GITHUB_OUTPUT"
+        env:
+          COMMIT: ${{ steps.pin.outputs.commit }}
       - name: List the published packs
         run: bash scripts/published.sh > published.txt
       - uses: actions/checkout@v7
@@ -174,6 +182,21 @@ jobs:
         if: runner.os == 'Windows' && matrix.backend == 'vulkan'
         run: cygpath -w "$(cygpath -u "${VULKAN_SDK}")/runtime/x64" >> "${GITHUB_PATH}"
 
+      - id: restore
+        name: Restore the compiler cache
+        if: runner.os == 'Linux'
+        timeout-minutes: 15
+        continue-on-error: true
+        run: bash scripts/compiler_cache.sh restore "${CELL}"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      # A step that reaches its time limit is stopped before its script can say so.
+      - name: Say that the compiler cache was not restored
+        if: steps.restore.outcome == 'failure'
+        run: |
+          echo "::warning::compiler cache: the restore of ${CELL} failed or reached its time limit of 15 minutes. The build compiles every object."
+
       - name: Build and check the pack
         run: bash scripts/pack.sh "${CELL}"
         env:
@@ -185,6 +208,25 @@ jobs:
           path: dist/llama-${{ matrix.cell }}/*
           if-no-files-found: error
           retention-days: 30
+
+      - name: Pack the compiler cache
+        if: ${{ env.SCCACHE_DIR != '' && needs.plan.outputs.cache_write == 'true' }}
+        timeout-minutes: 15
+        continue-on-error: true
+        run: bash scripts/compiler_cache.sh pack "${CELL}" "${RUNNER_TEMP}/compiler-cache"
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ env.SCCACHE_DIR != '' && needs.plan.outputs.cache_write == 'true' }}
+        timeout-minutes: 15
+        continue-on-error: true
+        with:
+          name: compiler-cache-llama-${{ matrix.cell }}
+          path: ${{ runner.temp }}/compiler-cache/*.tar
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+          # A re-run of the job replaces the cache of the earlier attempt.
+          overwrite: true
 
   mistralrs:
     name: ${{ matrix.cell }}
@@ -288,6 +330,21 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y qemu-user-static
 
+      - id: restore
+        name: Restore the compiler cache
+        if: matrix.os == 'linux'
+        timeout-minutes: 15
+        continue-on-error: true
+        run: bash scripts/compiler_cache.sh restore "${CELL}"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      # A step that reaches its time limit is stopped before its script can say so.
+      - name: Say that the compiler cache was not restored
+        if: steps.restore.outcome == 'failure'
+        run: |
+          echo "::warning::compiler cache: the restore of ${CELL} failed or reached its time limit of 15 minutes. The build compiles every object."
+
       - name: Build and check the pack
         run: bash scripts/pack.sh "${CELL}"
         env:
@@ -299,6 +356,25 @@ jobs:
           path: dist/${{ matrix.cell }}/*
           if-no-files-found: error
           retention-days: 30
+
+      - name: Pack the compiler cache
+        if: ${{ env.SCCACHE_DIR != '' && needs.plan.outputs.cache_write == 'true' }}
+        timeout-minutes: 15
+        continue-on-error: true
+        run: bash scripts/compiler_cache.sh pack "${CELL}" "${RUNNER_TEMP}/compiler-cache"
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ env.SCCACHE_DIR != '' && needs.plan.outputs.cache_write == 'true' }}
+        timeout-minutes: 15
+        continue-on-error: true
+        with:
+          name: compiler-cache-${{ matrix.cell }}
+          path: ${{ runner.temp }}/compiler-cache/*.tar
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+          # A re-run of the job replaces the cache of the earlier attempt.
+          overwrite: true
 
   ik:
     name: ik-${{ matrix.cell }}
@@ -335,6 +411,21 @@ jobs:
         with:
           python-version: "3.12"
 
+      - id: restore
+        name: Restore the compiler cache
+        if: runner.os == 'Linux'
+        timeout-minutes: 15
+        continue-on-error: true
+        run: bash scripts/compiler_cache.sh restore "${CELL}"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      # A step that reaches its time limit is stopped before its script can say so.
+      - name: Say that the compiler cache was not restored
+        if: steps.restore.outcome == 'failure'
+        run: |
+          echo "::warning::compiler cache: the restore of ${CELL} failed or reached its time limit of 15 minutes. The build compiles every object."
+
       - name: Build and check the pack
         run: bash scripts/pack.sh "${CELL}"
         env:
@@ -346,6 +437,25 @@ jobs:
           path: dist/ik-${{ matrix.cell }}/*
           if-no-files-found: error
           retention-days: 30
+
+      - name: Pack the compiler cache
+        if: ${{ env.SCCACHE_DIR != '' && needs.plan.outputs.cache_write == 'true' }}
+        timeout-minutes: 15
+        continue-on-error: true
+        run: bash scripts/compiler_cache.sh pack "${CELL}" "${RUNNER_TEMP}/compiler-cache"
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ env.SCCACHE_DIR != '' && needs.plan.outputs.cache_write == 'true' }}
+        timeout-minutes: 15
+        continue-on-error: true
+        with:
+          name: compiler-cache-ik-${{ matrix.cell }}
+          path: ${{ runner.temp }}/compiler-cache/*.tar
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+          # A re-run of the job replaces the cache of the earlier attempt.
+          overwrite: true
 
   mlx:
     name: mlx-${{ matrix.cell }}
@@ -485,6 +595,35 @@ jobs:
           path: dist/lemonade-${{ matrix.cell }}/*
           if-no-files-found: error
           retention-days: 30
+
+  # The one job that writes the compiler cache. It runs no build. No build job has write access.
+  keep-cache:
+    name: Keep the compiler cache
+    needs: [plan, cell, tei, ik]
+    # A run with no llama, tei or ik cell has no cache to download.
+    if: ${{ !cancelled() && needs.plan.outputs.cache_write == 'true' && (needs.cell.result != 'skipped' || needs.tei.result != 'skipped' || needs.ik.result != 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    continue-on-error: true
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # The CUDA caches take about 2 GB each.
+      - name: Free disk space for the caches
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache
+          df -h / | tail -1
+      - name: Download the caches of this run
+        run: bash scripts/compiler_cache.sh download caches
+      - name: Upload the caches to the release
+        run: bash scripts/compiler_cache.sh publish caches
 
   publish:
     name: Publish the release

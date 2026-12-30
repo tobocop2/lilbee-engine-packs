@@ -21,6 +21,16 @@ use_stubs() {
   PATH="${STUB_BIN}:${PATH}"
 }
 
+# Write a copy of build-packs.yml without the compiler cache steps, which tests/compiler_cache.bats covers, and
+# print its path. The tests of the build jobs then pin the steps that build and publish a pack.
+without_cache_steps() {
+  local copy="${BATS_TEST_TMPDIR}/build-packs.yml"
+  yq 'del(.jobs[].steps[] | select(((.name // "") | test("compiler cache"))
+    or ((.with.name // "") | test("^compiler-cache-")) or ((.id // "") == "cache")))' \
+    "${REPO_ROOT}/.github/workflows/build-packs.yml" > "${copy}"
+  echo "${copy}"
+}
+
 # Write a stand-in engine-pins.json of a lilbee tree into a folder.
 stand_in_pins() {  # folder
   mkdir -p "$1"
